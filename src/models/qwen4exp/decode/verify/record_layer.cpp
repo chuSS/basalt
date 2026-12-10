@@ -241,10 +241,6 @@ bool Verifier::WindowRecorder::pre(size_t sidx) {
                 const QsaState& st0 = ss.qsa_states[qsa_idx[(size_t) l]];
                 h.next_early = ((st0.kv_int8 && !st0.kv_rot && !st0.kv_hybrid && !st0.kv_q4) ||
                                 (st0.kv_q4 && st0.kv_rot)) &&
-            if (read_q8 && is_qsa_layer(g, l) && N == 2560 && n <= kVerifySegMaxT) {
-                const QsaState& st0 = ss.qsa_states[qsa_idx[(size_t) l]];
-                h.next_early = ((st0.kv_int8 && !st0.kv_rot && !st0.kv_hybrid && !st0.kv_q4) ||
-                                (st0.kv_q4 && st0.kv_rot)) &&
                                qsa_dec_fused_supported(s) &&
                                v_.qs_[0] != nullptr;
             }
