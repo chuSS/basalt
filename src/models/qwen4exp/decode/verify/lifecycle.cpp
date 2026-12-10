@@ -161,13 +161,20 @@ uint64_t Verifier::carve(uint8_t* base, const ModelGeometry& g, const SessionSta
     const uint64_t C = (uint64_t) g.ssm_conv_channels, ZV = (uint64_t) g.ssm_value_dim, HV = (uint64_t) g.ssm_v_heads;
     const uint64_t NH = (uint64_t) g.n_head, HD = (uint64_t) g.head_dim, NKV = (uint64_t) g.n_head_kv;
     const uint64_t IQ = (uint64_t) g.idx_q_heads, ID = (uint64_t) g.idx_key_dim;
-    const uint64_t nG = (uint64_t) g.n_gdn_layers(), nQ = (uint64_t) g.n_qsa_layers();
+    uint64_t nG = (uint64_t) g.n_gdn_layers(), nQ = (uint64_t) g.n_qsa_layers();
     const uint64_t HS = (uint64_t) basalt::kernels::NG_HIST * basalt::kernels::ple_hc_dim();
     const uint64_t TS = (uint64_t) (s.idx_block - 1) * ID;
     const int max_in = (int) std::max<uint64_t>(std::max<uint64_t>(std::max<uint64_t>(N, ZV), NH * HD),
                                                 g.dense() ? (uint64_t) g.n_ff : 0);   // a dense feed-forward's down projection reads its width
     Bump b;
     b.base = base;
+    // A loaded loop adapter adds the extra core visits' rows to the same two counts, so the arena
+    // carve here and the staging block in init() ask for the same nG and nQ, and the loop's own
+    // workspace planes get carved here rather than by a second sequence that could drift.
+    if (basalt::kernels::loop_adapter().loaded()) {
+        nG += (uint64_t) basalt::kernels::loop_extra_gdn_slots(0, g.n_layers, g.qsa_interval);
+        nQ += (uint64_t) basalt::kernels::loop_extra_qsa_slots(0, g.n_layers, g.qsa_interval);
+    }
     tok_ = b.take<int32_t>(T); step_ = b.take<int32_t>(T * basalt::kernels::kStepCount);
     pos_ = b.take<int32_t>(T * (NH + NKV + IQ)); commit_ = b.take<int32_t>(2 + T + nG);
     ple_ = b.take<float>(T * N); emb_ = b.take<float>(T * N); R_ = b.take<float>(T * HC * N);
@@ -218,6 +225,10 @@ uint64_t Verifier::carve(uint8_t* base, const ModelGeometry& g, const SessionSta
     ple_win_ = b.take<float>(2 * T * HC * N);
     ple_key_ = b.take<float>(T * HC * N); ple_val_ = b.take<float>(T * N);
     ple_q8_ = b.take<uint8_t>(basalt::kernels::native_q8_1_bytes((int) N, (int) T));
+    if (basalt::kernels::loop_adapter().loaded()) {   // the loop workspace: three HC rows and the two gate copies
+        R_anchor_ = b.take<float>(T * HC * N); R_mprev_ = b.take<float>(T * HC * N);
+        R_m0_ = b.take<float>(T * HC * N); ab_alpha_ = b.take<float>(T * HV); ab_beta_ = b.take<float>(T * HV);
+    }
     return b.used;
 }
 
@@ -359,9 +370,7 @@ bool Verifier::init(const WeightTable& wt, const ModelGeometry& g, SessionState&
     }
 
     // ---- the device arena: the same sequence counted, then carved
-    Bump count;
-    carve(count);
-    const uint64_t arena_b = count.used;
+    const uint64_t arena_b = carve(nullptr, g, ss, max_t);
     arena_held_ = arena_b;
     if (cudaMalloc(&arena_, arena_b) != cudaSuccess) {
         err = "verify: the device arena (" + std::to_string(arena_b >> 20) + " MiB) does not fit";
