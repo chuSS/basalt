@@ -21,7 +21,7 @@ bool Prefill::Run::Chunk::gdn(const basalt::kernels::LoopStep& stp, const core::
     const int64_t gi = stp.gdn_slot;
     float* state = ss.gdn_state + (size_t) (gi - ss.gdn_ord0) * gdn_floats;
     float* conv = state + (uint64_t) g.ssm_state_size * g.ssm_v_heads * g.ssm_state_size;
-    // qkv and z leave the product as BF16 rows (the int8 tensor cores' or, for native GGUF blocks, the FP16 product's)
+    // qkv and z leave the product as BF16 rows (the int8 tensor cores' or, for native Q6_K blocks, the FP16 product's)
     if (!dense_proj(m.gemm, g.native_dense, v, m.mixed_h, T, {{"attn_qkv.weight", wqkv, m.qkv}, {"attn_gate.weight", wg, m.z}},
                     err, i8::Epilogue::StoreBF16))
         return false;
@@ -58,7 +58,6 @@ bool Prefill::Run::Chunk::gdn(const basalt::kernels::LoopStep& stp, const core::
             basalt::kernels::loop_lora_add_i8_to_bf16((const int8_t*) plane, i8::plane_scales(plane, T, K), (int) K,
                                                       m.bo, (int) N, pass, l, basalt::kernels::LoopTarget::kGdnOut, (int) T, m.cs);
     } else {
-n
         // native GGUF blocks: the norm's BF16 rows as the FP16 rows of the dequantized product
         gdn_recurrence_bf16(state, conv, m.qkv, (const float*) wc->data, m.gate, m.beta, m.z, (const float*) wnm->data, EPS,
                             m.gdn_work, m.y, T, m.cs, act, nullptr, nullptr, m.yn, nullptr, (int) HV, nullptr, nullptr);
@@ -68,7 +67,6 @@ n
         if (loop_on)
             basalt::kernels::loop_lora_add_f16_to_bf16(m.yn, (int) K, m.bo, (int) N, pass, l,
                                                        basalt::kernels::LoopTarget::kGdnOut, (int) T, m.cs);
-n
     }
     ++gdn_index;
     return true;

@@ -206,7 +206,6 @@ bool Verifier::WindowRecorder::pre(size_t sidx) {
             ma.bo = v_.bo_;
             ma.out = mid_chain_out_exact(ma.type_o, ma.wo, (int) ZV, (int) N);
             ma.in_place = n == 1 && v_.gdn_in_place_ && !loop_on;
-n
             ma.rec_flags = v_.mid_rec_flags_;
             mid_ok = mid_chain_supported(ma);
         }
@@ -526,7 +525,7 @@ n
     }
     // dm: the route kernel wrote nat_xq_ (q8_1 rows); a float-row layer's grouped call and a tile layer's gate/up read
     // mixed_, which stays live until post
-    if (dm || v_.tile_layer(l)) {}
+    if (dm || v_.tile_type(l) != 0) {}
     else if (basalt::kernels::cpu::expert_layout().native)
         native_expert_act_rows(basalt::kernels::cpu::expert_layout().fmt[(size_t) l], xm, n, v_.nat_xq_, cs);
     else

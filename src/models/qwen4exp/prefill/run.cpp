@@ -85,7 +85,6 @@ bool Prefill::Run::Chunk::execute() {
         if (owner.should_stop && owner.should_stop()) { err = "cancelled"; return false; }
         cur_sidx = sidx;
         if (!layer(sidx)) return false;
-n
     }
     return true;
 }

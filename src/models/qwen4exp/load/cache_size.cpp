@@ -5,6 +5,7 @@
 #include "models/qwen4exp/cli/kv_batch.hpp"
 #include "basalt/core/ram_load.hpp"
 #include "basalt/platform/memory.hpp"
+#include "basalt/models/vram_reserve.hpp"
 #include "basalt/models/qwen4exp/shared_names.hpp"
 #include "basalt/models/qwen4exp/kernels/loop_adapter.hpp"
 #include "basalt/models/qwen4exp/kernels/verify_kernels.hpp"
@@ -15,6 +16,13 @@
 #include <thread>
 
 namespace basalt::models::qwen4exp::generate {
+
+void chain_b_off(Context& context, int dev) {
+    auto& o = *context.o;
+    *context.pipe_batch_want = false;
+    o.vram_reserve_mib -= *context.kPairMib0;
+    basalt::log::info("basalt generate", "pipe batch: off: experts would leave VRAM (CUDA%d)", dev);
+}
 
 int cache_size(Context& context) {
     auto& o = *context.o;
@@ -125,12 +133,14 @@ int cache_size(Context& context) {
             ((!o.mtp.empty() && draft_head.loaded())
                  ? (int64_t) mtp.bind_bytes(draft_head.row_bytes(), draft_head.type(), n_vocab) : 0) +
             ((o.serve && *context.df_on && native_head.loaded())
-                 ? (int64_t) context.dflash2->bind_bytes(native_head, n_vocab) : 0);
+                 ? (int64_t) context.dflash2->bind_bytes(native_head, n_vocab) : 0) +
+            ((o.serve && *context.dm_on && native_head.loaded())
+                 ? (int64_t) context.dmtp->bind_bytes(native_head, n_vocab) : 0);
         // What loads after the cache is sized.  The reserve is the VRAM this card keeps free while the engine serves, so
         // everything the card still allocates is counted here, beside the reserve: what the rest of the start
         // allocates, and what the first requests add (`first_b` of it).  A buffer is counted from its shape by the code
         // that allocates it; the CUDA runtime's own memory (graphs, streams, kernel modules) has no shape and is
-        // counted as measured (qfn_runtime.hpp).
+        // counted as measured (runtime_figures.hpp).
         int64_t late_b = 0, first_b = 0;
         const bool batch_windows = o.serve && o.batch >= 2 && slot0_is_solo;
         const bool slot_windows = !bslot_ss.empty() && cli::kv_has_batch_kernels(o.kv, (int) o.kv_resident);
@@ -150,8 +160,8 @@ int cache_size(Context& context) {
             late_b += (int64_t) serve::kStartRuntimeBytes;
             if (o.prefill_chunk > 0) first_b += (int64_t) serve::kPromptLateBytes;
             if (stages.empty()) {   // one card: it holds the head, and its start captures the solo windows' graphs
-                late_b += (int64_t) (serve::kHistSlots * sizeof(int32_t));   // the penalty history (QfnEngine::init_verify)
-                // the home session's set (Verifier::warm_graphs) and the first slot's (QfnEngine::warm_solo_graphs)
+                late_b += (int64_t) (serve::kHistSlots * sizeof(int32_t));   // the penalty history (Engine::init_verify)
+                // the home session's set (Verifier::warm_graphs) and the first slot's (Engine::warm_solo_graphs)
                 late_b += (int64_t) serve::kSoloGraphBytes * (slot0_is_solo ? 2 : 1);
                 // a loop adapter adds its own solo window graphs, so the same room stays back for them
                 if (slot0_is_solo && basalt::kernels::loop_adapter().loaded()) late_b += (int64_t) serve::kSoloGraphBytes;
@@ -159,7 +169,6 @@ int cache_size(Context& context) {
                 first_b += (int64_t) basalt::kernels::sampler_wide_bytes((int) n_vocab);
             }
             if (*context.mtp_on) late_b += (int64_t) serve::kDraftGraphBytes;   // MtpDrafter::prewarm
-n
         }
         const int64_t reserve_b = (int64_t) o.vram_reserve_mib << 20;
         // the GDN mixer split by key head loads CUDA0's share of the GDN layers after the cache is sized
@@ -172,7 +181,6 @@ n
         // cache (the first card's running state, on a layer split too)
         if (o.serve && o.prompt_cache > 0) {
             late_b += (int64_t) (basalt::core::conversation_checkpoint_bytes(ss, g) + basalt::core::kRunningHeadBytes);
-n
         }
         // the batch windows' rows: every slot's whole draft window when every expert still fits beside them, else the
         // most rows that leave them all resident, else up to the device-planned MoE tail's cap on partial-resident cards
@@ -185,18 +193,20 @@ n
             o.window_rows = rows;
             context.window_arena_planned = (uint64_t) arena_b(rows);
             late_b += window_b(rows);
-            // the start's graphs of the batch windows' row counts (every count to 64, then multiples of 16): what is left
-            // beside every expert, up to about 8 MiB a count; never a slot of the expert cache
-            constexpr int64_t kGraphBytesPerCount = 8ll << 20;
-            const int64_t counts = rows <= 64 ? rows : 64 + (rows - 64) / 16;
+            // the start's graphs of the batch windows' bucketed row counts (1..32, step 8 to 64, step 16 past 64): what
+            // is left beside every expert, up to ~22 MiB a count; never a slot of the expert cache
+            constexpr int64_t kGraphBytesPerCount = 22ll << 20;
+            constexpr int64_t kGraphReservePerCount = 8ll << 20;
+            const int64_t counts = basalt::core::Verifier::batch_graph_count(rows);
             const int64_t left = (int64_t) free_b - fixed - window_b(rows) - (int64_t) expert_total_bytes;
             o.window_graph_bytes = batch_windows ? std::max<int64_t>(0, std::min<int64_t>(left, counts * kGraphBytesPerCount)) : 0;
             late_b += o.window_graph_bytes;
-            // A cache with the elastic KV's tail gives a later allocation its room (QfnEngine::graph_room).  Any other
+            // A cache with the elastic KV's tail gives a later allocation its room (Engine::graph_room).  Any other
             // cannot shrink, so the room is left now for what the slots' first use allocates: the graphs of the row
             // counts the start did not capture, and the other slots' drafter rings
             if (batch_windows && kv_floor <= 0) {
-                if (slot_windows) first_b += counts * kGraphBytesPerCount - o.window_graph_bytes;
+                const int64_t reserve = counts * kGraphReservePerCount;
+                if (slot_windows && reserve > o.window_graph_bytes) first_b += reserve - o.window_graph_bytes;
                 if (*context.df_on) {
                     const uint64_t gran = std::max<uint64_t>(basalt::core::vmm::granularity(), 1);
                     first_b += (int64_t) ((context.dflash2->ring_set_bytes() + gran - 1) / gran * gran) * (o.batch - 1);
@@ -259,9 +269,15 @@ n
         }
         o.first_request_bytes = first_b;
         late_b += first_b;
-        const int64_t reserve = reserve_b + ((int64_t) prefill_mib << 20) + draft_bind + late_b;
+        int64_t reserve = reserve_b + ((int64_t) prefill_mib << 20) + draft_bind + late_b;
         const int64_t blob = (int64_t) cache_slot_bytes;
         int64_t slots = ((int64_t) free_b - reserve) / blob;
+        // chain B needs every expert of the card's layers to have a slot; without them it goes off and its reserve goes back
+        if (multi_gpu && *context.pipe_batch_want && slots < (int64_t) (*context.split_at)[0] * g.n_expert) {
+            chain_b_off(context, 0);
+            reserve -= (int64_t) *context.kPairMib0 << 20;
+            slots = ((int64_t) free_b - reserve) / blob;
+        }
         if (!profile.empty()) slots = std::min<int64_t>(slots, (int64_t) profile.size());
         o.expert_cache = (int) std::max<int64_t>(slots, 0);
         basalt::log::info("basalt generate", "expert cache auto: %.2f GiB free, %d MiB reserved (+%lld MiB for the "
@@ -289,7 +305,7 @@ n
         // shrinks to what leaves exactly that cache, down to kSmallReserveMib, so the cache gets no more than it needs.
         // A reserve given on the command line is kept.  No slot at all: the start stops, saying what is short and what
         // makes room.  A card the default reserve leaves that much is sized as before.
-        constexpr int kSmallReserveMib = 300;
+        constexpr int kSmallReserveMib = basalt::models::kQwen4expSmallCardReserveMib;
         const int64_t min_slots = (o.prefill_chunk > 0 && pf_borrow)
             ? ((int64_t) basalt::prefill::Prefill::bytes_needed(g, ss, 256) + blob - 1) / blob + 128 : 1;
         if (o.expert_cache < min_slots && !o.vram_reserve_given && o.vram_reserve_mib > kSmallReserveMib) {
@@ -337,8 +353,13 @@ n
         size_t free_b = 0, total_b = 0;
         basalt::core::gpu_mem_info(&free_b, &total_b);
         const int64_t prefill_mib = (o.prefill_chunk > 0 && !pf_borrow) ? 160 + (o.prefill_chunk * 680) / 1024 : 0;
-        const int64_t reserve = ((int64_t) o.vram_reserve_mib + prefill_mib) << 20;
-        const int64_t fit = std::max<int64_t>(((int64_t) free_b - reserve) / (int64_t) cache_slot_bytes, 0);
+        int64_t reserve = ((int64_t) o.vram_reserve_mib + prefill_mib) << 20;
+        int64_t fit = std::max<int64_t>(((int64_t) free_b - reserve) / (int64_t) cache_slot_bytes, 0);
+        if (*context.pipe_batch_want && std::min<int64_t>(o.expert_cache, fit) < (int64_t) (*context.split_at)[0] * g.n_expert) {
+            chain_b_off(context, 0);   // o.vram_reserve_mib has just lost kPairMib0: the reserve and the fit follow it
+            reserve = ((int64_t) o.vram_reserve_mib + prefill_mib) << 20;
+            fit = std::max<int64_t>(((int64_t) free_b - reserve) / (int64_t) cache_slot_bytes, 0);
+        }
         if (o.expert_cache > fit) {
             // a WARNING that names the knob: the user asked for this size, and gets fewer slots
             basalt::log::warn("basalt generate", "layer split: --expert-cache %d leaves no room for the "

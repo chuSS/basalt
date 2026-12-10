@@ -130,7 +130,6 @@ bool parse_flag(const std::string& a, model::FlagArgs& args, Options& o, int& co
     else if (a == "--loop-passes") o.loop_passes = std::atoi(args.next("--loop-passes"));
     else if (a == "--loop-cd-omega") o.loop_cd_omega = std::strtof(args.next("--loop-cd-omega"), nullptr);
     else if (a == "--adapt-swaps") { o.adapt_swaps = std::atoi(args.next("--adapt-swaps")); o.adapt_swaps_given = true; }
-n
     else if (a == "--peer-exclusive") { o.peer_exclusive = true; o.peer_exclusive_given = true; }
     else if (a == "--peer-adapt-swaps") o.peer_adapt_swaps = std::atoi(args.next("--peer-adapt-swaps"));
     else if (a == "--expert-profile-save") o.expert_profile_save = args.next("--expert-profile-save");

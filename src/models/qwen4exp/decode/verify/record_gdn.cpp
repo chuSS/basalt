@@ -96,7 +96,6 @@ bool Verifier::WindowRecorder::gdn(const kernels::LoopStep& stp, const LayerView
                          ((uintptr_t) wqkv->native_data & 15) == 0 && ((uintptr_t) wg->native_data & 15) == 0;
     const int gdnf = (!has_gdn_l && (!v_.batch_rec_ || pair_ok) && dec_gdn_rec_supported((int) N) && (v_.batch_rec_ || n <= kVerifySegMaxT))
                          ? dec_gdnf_mode() : 0;
-n
     auto rec = [&](const DecRecArgs& ra) {
         if (v_.batch_rec_) dec_gdn_rec_seg(ra, v_.segb_, (size_t) gi * gdn_floats, n, std::min(n, kVerifySegMaxT), cs);
         else dec_gdn_rec(ra, n, cs);
@@ -229,7 +228,6 @@ n
     native_quantize_q8_1(v_.y_, v_.xq_, (int) ZV, n, cs);
     out_proj();
     if (has_gdn_l) loop_lora_add(v_.y_, (int) ZV, v_.bo_, (int) N, pass, l, LoopTarget::kGdnOut, n, cs);
-n
     gdn_done:;
     return true;
 }

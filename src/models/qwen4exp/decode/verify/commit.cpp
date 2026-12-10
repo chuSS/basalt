@@ -79,7 +79,6 @@ bool Verifier::settle_commit(std::string& err) {
     // the epoch's begin kernel left the lazy claims at zero when its commit took every layer itself
     if (!basalt::kernels::gdn_commit_lazy_none(commit_ctl_)) { err = "verify: settling the commit: the lazy claims"; return false; }
     return true;
-n
 }
 
 // the stage's GDN layers after its first, the lazy ones

@@ -28,7 +28,6 @@ bool Prefill::Run::Chunk::shared_expert(const basalt::kernels::LoopStep& stp, co
             return false;
         if (loop_on)
             basalt::kernels::loop_lora_add_bf16(m.mixed, (int) N, m.shared, (int) SFF, pass, l, basalt::kernels::LoopTarget::kShDown, (int) T, m.cs);
-n
     } else {   // native GGUF blocks: the SwiGLU's FP16 rows (over the gate's) against the dequantized down
         swiglu_pair_f16(m.sgate, m.sup, m.sgate, T, SFF, m.cs);
         if (!dense_proj(m.gemm, true, v, m.sgate, T, {{"ffn_down_shexp.weight", wsd, m.shared}}, err, i8::Epilogue::StoreBF16))
