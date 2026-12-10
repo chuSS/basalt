@@ -1,12 +1,15 @@
 // src/kernels/cuda/fp8_gemm.cu - see include/basalt/kernels/fp8_gemm.hpp.  NInfer's row-scaled A8 TMA GEMM and its
 // activation quantizer (ninfer src/ops/linear/kernels/fp8/fp8_a8.cu, fp8_a8_tma_mma.cuh; Apache-2.0).
+#include "basalt/log.hpp"
 #include "basalt/kernels/fp8_gemm.hpp"
-#include "basalt/kernels/nf/fp8_gemm.cuh"
+#include "basalt/kernels/fp8_tma/fp8_gemm.cuh"
 
 #include <cuda.h>
 
+#include <type_traits>
+
 namespace basalt::kernels {
-namespace nf {
+namespace fp8_tma {
 
 namespace {
 using EncodeFn = CUresult (*)(CUtensorMap*, CUtensorMapDataType, cuuint32_t, void*, const cuuint64_t*, const cuuint64_t*,
@@ -39,7 +42,7 @@ TmaMap fp8_tma_map(const std::uint8_t* pointer, int rows, int k, int block_rows,
     if (f == nullptr || f(&result, CU_TENSOR_MAP_DATA_TYPE_UINT8, 2, const_cast<std::uint8_t*>(pointer), dimensions,
                           strides, box, steps, CU_TENSOR_MAP_INTERLEAVE_NONE, swizzle, CU_TENSOR_MAP_L2_PROMOTION_NONE,
                           CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE) != CUDA_SUCCESS) {
-        std::fprintf(stderr, "basalt nf: FP8 TMA descriptor for [%d x %d] (box %d x %d) failed\n", rows, k, block_rows,
+        basalt::log::error("basalt", "fp8 gemm: FP8 TMA descriptor for [%d x %d] (box %d x %d) failed", rows, k, block_rows,
                      block_k);
         std::abort();
     }
@@ -48,10 +51,10 @@ TmaMap fp8_tma_map(const std::uint8_t* pointer, int rows, int k, int block_rows,
     return m;
 }
 
-}  // namespace nf
+}  // namespace fp8_tma
 
 namespace {
-using namespace nf;
+using namespace fp8_tma;
 
 template <class In>
 __device__ __forceinline__ float2 load_pair(const In* x, std::int64_t pair) {
@@ -111,6 +114,10 @@ struct LinearF32Output {
 using Thin = Fp8A8TmaMmaSchedule<32, 64, 128, 1, 2, 3, 2>;
 using Mid = Fp8A8TmaMmaSchedule<64, 128, 128, 2, 4, 3, 1>;
 using Bulk = Fp8A8TmaMmaSchedule<128, 128, 128, 2, 4, 2, 1>;
+// Bulk with exactly 256 rows into FP32 (the hyper-connection down product): 64-token tiles on four consumer warps, two
+// CTAs a SM, a token tile's two row tiles launched next to each other (the second can find the activations in L2); the
+// same K order per output
+using Narrow = Fp8A8TmaMmaSchedule<64, 128, 128, 1, 4, 2, 2, Fp8MmaRaster::RowFast>;
 
 template <class Output>
 void gemm(const Fp8A8Gemm& g, Output out, cudaStream_t s) {
@@ -119,14 +126,19 @@ void gemm(const Fp8A8Gemm& g, Output out, cudaStream_t s) {
         launch_fp8_a8_tma_mma<Thin>(p, out, LinearIdentityEpilogue{}, s);
     else if (g.tokens <= 256)
         launch_fp8_a8_tma_mma<Mid>(p, out, LinearIdentityEpilogue{}, s);
-    else
+    else if constexpr (std::is_same_v<Output, LinearF32Output>) {
+        if (g.rows == 256)
+            launch_fp8_a8_tma_mma<Narrow>(p, out, LinearIdentityEpilogue{}, s);
+        else
+            launch_fp8_a8_tma_mma<Bulk>(p, out, LinearIdentityEpilogue{}, s);
+    } else
         launch_fp8_a8_tma_mma<Bulk>(p, out, LinearIdentityEpilogue{}, s);
 }
 
 void check(const Fp8A8Gemm& g) {
     if (g.x == nullptr || g.x_scales == nullptr || g.w == nullptr || g.w_scales == nullptr || g.tokens <= 0 ||
         g.k % 128 != 0 || g.rows % 64 != 0) {
-        std::fprintf(stderr, "basalt fp8_a8_gemm: invalid operands (rows %d, k %d, tokens %d)\n", g.rows, g.k, g.tokens);
+        basalt::log::error("basalt", "fp8 gemm: invalid operands (rows %d, k %d, tokens %d)", g.rows, g.k, g.tokens);
         std::abort();
     }
 }
@@ -135,12 +147,12 @@ void check(const Fp8A8Gemm& g) {
 void fp8_a8_quantize_bf16(const std::uint16_t* x, int k, int tokens, std::uint8_t* codes, float* scales, void* stream) {
     fp8_a8_quantize_kernel<__nv_bfloat16, 256><<<tokens, 256, 0, (cudaStream_t) stream>>>(
         reinterpret_cast<const __nv_bfloat16*>(x), k, codes, scales);
-    NF_CUDA_CHECK(cudaGetLastError());
+    FP8_TMA_CUDA_CHECK(cudaGetLastError());
 }
 
 void fp8_a8_quantize_f32(const float* x, int k, int tokens, std::uint8_t* codes, float* scales, void* stream) {
     fp8_a8_quantize_kernel<float, 256><<<tokens, 256, 0, (cudaStream_t) stream>>>(x, k, codes, scales);
-    NF_CUDA_CHECK(cudaGetLastError());
+    FP8_TMA_CUDA_CHECK(cudaGetLastError());
 }
 
 void fp8_a8_gemm_bf16(const Fp8A8Gemm& g, std::uint16_t* y, void* stream) {

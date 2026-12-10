@@ -82,8 +82,10 @@ bool Prefill::Run::Chunk::execute() {
     if (!start_stream()) return false;
     m.ahead_layer[0] = m.ahead_layer[1] = m.guess_layer = -1;
     for (size_t sidx = 0; sidx < loop_plan.size(); ++sidx) {
+        if (owner.should_stop && owner.should_stop()) { err = "cancelled"; return false; }
         cur_sidx = sidx;
         if (!layer(sidx)) return false;
+n
     }
     return true;
 }
