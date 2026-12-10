@@ -621,7 +621,7 @@ Result Session::set_history(const int32_t* tokens, int64_t n) {
     return {};
 }
 
-std::string QfnSession::conversation_identity_words() const {
+std::string Session::conversation_identity_words() const {
     const auto& la = basalt::kernels::loop_adapter();
     if (!la.loaded()) return {};
     const uint64_t fh = basalt::core::conversation_store_hash_file(la.ckpt_path, 1);

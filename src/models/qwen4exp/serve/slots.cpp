@@ -628,7 +628,9 @@ int64_t Engine::slot_read(int b, const basalt::model::PrefillRequest& r, std::st
     read_ids_.resize((size_t) last + 1);
     for (size_t i = 0; i < read_ids_.size(); ++i) read_ids_[i] = ids32[i];
     const int64_t* ids = read_ids_.data();
-    if (!reading_.count(b)) ver.note_prompt_end(last);
+    // The loop's prompt-end mark runs only on the read that opened the slot (the PR guarded it with its own
+    // reading_ map; main replaced that map with ReadingClaims, and the same test is the claim result).
+    if (claimed) ver.note_prompt_end(last);
     if (mtp_on) {
         mtp.set_ple_session(&view);
         if (batch_spec && !mtp.use_store(b, e)) return 1;
