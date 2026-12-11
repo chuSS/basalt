@@ -321,7 +321,6 @@ bool Prefill::Run::Chunk::qsa(const basalt::kernels::LoopStep& stp, const core::
             basalt::kernels::loop_lora_add_f16_to_bf16(m.attn_h, (int) ZV, m.bo, (int) N, pass, l,
                                                        basalt::kernels::LoopTarget::kQsaO, (int) T, m.cs);
     }
-        return false;
     ++qsa_index;
     return true;
 }
