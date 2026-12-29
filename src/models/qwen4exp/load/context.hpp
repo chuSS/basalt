@@ -1,5 +1,8 @@
 #pragma once
 
+#include "basalt/model/loop/adapter.hpp"
+#include "basalt/model/loop/checkpoint.hpp"
+#include <optional>
 #include "basalt/adapter/bank.hpp"
 #include "basalt/core/loader.hpp"
 #include "basalt/core/pooled_kv.hpp"
@@ -72,6 +75,12 @@ struct Context {
     basalt::core::Doorbell* db = nullptr;
     basalt::kernels::PleTable* ple_table = nullptr;
     basalt::vision::CudaEncoder* vis_enc = nullptr;
+    // --loop-adapter (null: none): the uploaded tables, owned by `loop_adapter` (their lifetime is the engine's,
+    // so `loop` stays valid through sessions and serve); `loop_ck` is the host checkpoint `model` read before
+    the split, which `weights` uploads and empties
+    const basalt::model::loop::Adapter* loop = nullptr;
+    std::optional<basalt::model::loop::Adapter> loop_adapter;
+    basalt::model::loop::Checkpoint* loop_ck = nullptr;
     basalt::vision::CudaEncoder* aux_vis_enc = nullptr;
     float ** d_parts = nullptr;
     std::vector<std::unique_ptr<GpuStage>>* stages = nullptr;
@@ -173,6 +182,10 @@ struct Context {
 int model(Context& context);
 int layer_plan(Context& context);
 int weights(Context& context);
+/// The looped adapter's buffers made after a card's expert cache is sized, out of its reserve: the verifier's loop
+/// scratch and, with the prompt cache on one card, the prompt cache's extra GDN rows.
+int64_t loop_late_bytes(const Options& o, const basalt::core::ModelGeometry& g, const basalt::model::loop::Config& c,
+                        int rank, bool one_card);
 int vision(Context& context);
 int sessions(Context& context);
 int sources(Context& context);

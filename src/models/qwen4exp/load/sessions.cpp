@@ -1,4 +1,5 @@
 #include "basalt/core/gpu_mem_info.hpp"
+#include "basalt/models/qwen4exp/loop_hooks.hpp"
 #include "basalt/core/device_copy.hpp"
 #include "basalt/models/qwen4exp/shared_names.hpp"
 #include "basalt/core/elastic_kv.hpp"
@@ -53,6 +54,7 @@ int64_t elastic_kv_floor(Context& context) {
 }
 
 int sessions(Context& context) {
+    const basalt::model::loop::Adapter* const loop = context.loop;   // the looped adapter (null: none)
     auto& o = *context.o;
     auto& srcs = *context.srcs;
     auto& model_file = *context.model_file;
@@ -311,12 +313,12 @@ int sessions(Context& context) {
     {
         const basalt::core::OnDevice on0(0);
         const int64_t hi0 = multi_gpu ? split_at[0] : -1;
-        if (cudaMalloc(&sbuf, basalt::core::session_bytes(g, o.max_context, K, 0, hi0)) != cudaSuccess) {
+        if (cudaMalloc(&sbuf, hi0, loop)) != cudaSuccess) {
             basalt::log::error("basalt generate", "session state allocation failed");
             return 1;
         }
-        solo_kv_bytes = basalt::core::session_bytes(g, o.max_context, K, 0, hi0);
-        if (basalt::core::session_init(g, o.max_context, K, sbuf, ss, 0, hi0) == 0) {
+        K, 0, hi0, loop);
+        if (sbuf, ss, 0, hi0, loop) == 0) {
             basalt::log::error("basalt generate", "session_init failed");
             return 1;
         }
@@ -369,7 +371,7 @@ int sessions(Context& context) {
         const basalt::core::OnDevice on1(tp.dev);
         const uint64_t tp_sbytes = basalt::core::session_bytes(g, o.max_context, K, 0, -1);
         if (cudaMalloc(&tp.sbuf, tp_sbytes) != cudaSuccess ||
-            basalt::core::session_init(g, o.max_context, K, tp.sbuf, tp.ss, 0, -1) == 0) {
+            basalt::core::session_init(g, o.max_context, K, tp.sbuf, tp.ss, 0, -1, loop) == 0) {
             basalt::log::error("basalt generate", "TP=2 rank 1: session state allocation failed");
             return 1;
         }
@@ -390,14 +392,14 @@ int sessions(Context& context) {
         GpuStage& st = *stages[i];
         const basalt::core::OnDevice on(st.dev);
         void* sbuf_s = nullptr;
-        if (cudaMalloc(&sbuf_s, basalt::core::session_bytes(g, o.max_context, K, st.lb, st.le)) != cudaSuccess ||
-            basalt::core::session_init(g, o.max_context, K, sbuf_s, st.ss, st.lb, st.le) == 0) {
+        if (cudaMalloc(&sbuf_s, st.lb, st.le, loop)) != cudaSuccess ||
+            st.ss, st.lb, st.le, loop) == 0) {
             if (sbuf_s != nullptr) cudaFree(sbuf_s);
             basalt::log::error("basalt generate", "layer split, CUDA%d: the session state failed", st.dev);
             return 1;
         }
         basalt::core::LoadProgress::kv(basalt::core::LoadProgress::cuda(st.dev),
-                                       basalt::core::session_bytes(g, o.max_context, K, st.lb, st.le), o.max_context);
+                                       st.lb, st.le, loop), o.max_context);
         const bool last = i + 1 == stages.size();
         const basalt::core::WeightRef* wo_s = st.wt.find("output.weight");
         if (wo_s == nullptr ||
@@ -512,7 +514,8 @@ int sessions(Context& context) {
                         spc.slots_arena = basalt::core::Verifier::slots_arena_bytes(
                             g, stage_ss.k, n_slots, rows,
                             basalt::core::Verifier::fold_rule(g, o.serve, o.batch, o.gpus.mode == basalt::program::GpuMode::One, slot_windows,
-                                                              mtp_drafts_alone(o), o.vision, o.spec));
+                                                              mtp_drafts_alone(o), o.vision, o.spec),
+                            loop != nullptr ? basalt::core::loop_extra_qsa(g, loop->config(), 0, g.n_layers) : 0);
                     spc.start_runtime = serve::kStartRuntimeBytes;
                     if (o.prefill_chunk > 0) spc.prompt_late = serve::kPromptLateBytes;
                     spc.prompt_own = own_pf_b;
@@ -542,8 +545,8 @@ int sessions(Context& context) {
             for (int b = 0; b < fit; ++b) {
                 // a slot past the first keeps only the state a sequence has (the scratch a window runs on is the verifier's)
                 const uint64_t bytes = b == 0 && slot0_shared
-                                           ? basalt::core::session_bytes(g, slot_cap[(size_t) b], K, lo, hi)
-                                           : basalt::core::slot_state_bytes(g, slot_cap[(size_t) b], lo, hi);
+                                           ? K, lo, hi, loop)
+                                           : lo, hi, loop);
                 if (b == 0 && slot0_shared) {
                     sessions_on_card.push_back(SlotSession(&stage_ss, SlotDelete{false}));
                     basalt::log::info("basalt generate", "slots: slot 0 on CUDA%d is %s session (%.2f GiB)", dev,
@@ -601,7 +604,7 @@ int sessions(Context& context) {
                 SlotSession u(new basalt::core::SessionState(), SlotDelete{true, dev, nullptr});
                 basalt::core::qsa_set_kv_lazy(lazy != nullptr);
                 if ((lazy == nullptr && cudaMalloc(&buf, bytes) != cudaSuccess) ||
-                    basalt::core::slot_state_init(g, slot_cap[(size_t) b], K, buf, *u, stage_ss, lo, hi) == 0) {
+                    stage_ss, lo, hi, loop) == 0) {
                     cudaGetLastError();
                     basalt::core::qsa_set_kv_lazy(false);
                     if (lazy == nullptr && buf != nullptr) cudaFree(buf);
@@ -660,7 +663,7 @@ int sessions(Context& context) {
                     const SlotSession& u = bslot_ss[k][(size_t) b];
                     const uint64_t sb = u.get_deleter().arena != nullptr ? 0
                         : basalt::core::slot_state_bytes(g, slot_cap[(size_t) b], k == 0 ? 0 : stages[k - 1]->lb,
-                                                         k == 0 ? (multi_gpu ? split_at[0] : -1) : stages[k - 1]->le);
+                                                         k == 0 ? (multi_gpu ? split_at[0] : -1) : stages[k - 1]->le, loop);
                     basalt::core::LoadProgress::kv(
                         basalt::core::LoadProgress::cuda(k == 0 ? 0 : stages[k - 1]->dev),
                         sb + basalt::core::session_kv_mapped_bytes(*u), slot_cap[(size_t) b], "slot");
@@ -671,9 +674,9 @@ int sessions(Context& context) {
             uint64_t kept = 0;
             for (int b = slot0_shared ? 1 : 0; b < o.batch; ++b)
                 if (bslot_ss[0][(size_t) b].get_deleter().arena == nullptr)
-                    kept += basalt::core::slot_state_bytes(g, slot_cap[(size_t) b], 0, multi_gpu ? split_at[0] : -1);
+                    kept += split_at[0] : -1, loop);
             slot_kv_cuda0 = kept;
-            const uint64_t per_slot = basalt::core::slot_state_bytes(g, slot_cap[0], 0, multi_gpu ? split_at[0] : -1);
+            const uint64_t per_slot = split_at[0] : -1, loop);
             basalt::log::info("basalt generate", "%d slots: %.2f GiB of KV cache and state per slot (%lld tokens), "
                                  "%.2f GiB in all; the slots beyond the solo one take %.2f GiB of VRAM on CUDA0 that "
                                  "the expert cache would otherwise hold", o.batch, (double) per_slot / 1073741824.0,

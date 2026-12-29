@@ -103,23 +103,26 @@ struct SessionState {
 /// default full range is the whole-model carve.  Pure arithmetic - safe to call for a candidate range before anything
 /// is allocated, which is how the layer-split search prices a placement.
 uint64_t session_bytes(const ModelGeometry& g, int64_t max_cells, int64_t k, int64_t layer_lo = 0,
-                       int64_t layer_hi = -1);
+                       int64_t layer_hi = -1, const LoopAdapter* loop = nullptr);
 /// The same with the elastic KV on (`elastic_kv`) or off, whatever is set now.
 uint64_t session_bytes(const ModelGeometry& g, int64_t max_cells, int64_t k, int64_t layer_lo, int64_t layer_hi,
-                       bool elastic_kv);
+                       bool elastic_kv, const LoopAdapter* loop = nullptr);
 /// Carves `base` (DEVICE memory) into `s`.  Returns the bytes used.  Same range convention as `session_bytes`.
 uint64_t session_init(const ModelGeometry& g, int64_t max_cells, int64_t k, void* base, SessionState& s,
-                      int64_t layer_lo = 0, int64_t layer_hi = -1);
+                      int64_t layer_lo = 0, int64_t layer_hi = -1, const LoopAdapter* loop = nullptr);
 /// A batch slot's session: only the state a sequence keeps (the GDN recurrences, the QSA layers' indexer tails and K/V
 /// pools, the PLE history), carved over `base` (`slot_state_bytes` long, device memory).  The scratch a window runs on is
 /// the verifier's, and the rope table is `rope_from`'s (the stage's own session).  A layer range as `session_init`.
-uint64_t slot_state_bytes(const ModelGeometry& g, int64_t max_cells, int64_t layer_lo = 0, int64_t layer_hi = -1);
+uint64_t slot_state_bytes(const ModelGeometry& g, int64_t max_cells, int64_t layer_lo = 0, int64_t layer_hi = -1,
+                       const LoopAdapter* loop = nullptr);
 /// The same with the elastic KV on (`elastic_kv`) or off, whatever is set now.
-uint64_t slot_state_bytes(const ModelGeometry& g, int64_t max_cells, int64_t layer_lo, int64_t layer_hi, bool elastic_kv);
+uint64_t slot_state_bytes(const ModelGeometry& g, int64_t max_cells, int64_t layer_lo, int64_t layer_hi, bool elastic_kv,
+                       const LoopAdapter* loop = nullptr);
 /// The page-locked host memory a session's or a slot's QSA states of a layer range take (qsa_state_host_bytes each).
 uint64_t session_host_bytes(const ModelGeometry& g, int64_t max_cells, int64_t layer_lo = 0, int64_t layer_hi = -1);
 uint64_t slot_state_init(const ModelGeometry& g, int64_t max_cells, int64_t k, void* base, SessionState& s,
-                         const SessionState& rope_from, int64_t layer_lo = 0, int64_t layer_hi = -1);
+                         const SessionState& rope_from, int64_t layer_lo = 0, int64_t layer_hi = -1,
+                         const LoopAdapter* loop = nullptr);
 /// A slot whose state was given back and backed again (zeroed): its streaming maps (mode 1) and PLE window as a new
 /// session's. Returns false with `err` on a CUDA synchronization error.
 bool slot_state_remap(SessionState& s, std::string& err);
@@ -171,9 +174,10 @@ void session_zero(SessionState& s, const ModelGeometry& g, const float* R_init, 
 /// buffers - at `max_cells`.  `prompt_session_carve` lays pointers out over `base` (DEVICE memory,
 /// `prompt_session_bytes` long) and writes nothing; it may be carved again (another size or place) between prompts.
 /// The PLE weights and table are the caller's to set.
-uint64_t prompt_session_bytes(const ModelGeometry& g, int64_t max_cells, int64_t layer_lo, int64_t layer_hi);
+uint64_t prompt_session_bytes(const ModelGeometry& g, int64_t max_cells, int64_t layer_lo, int64_t layer_hi,
+                              const LoopAdapter* loop = nullptr);
 void prompt_session_carve(const ModelGeometry& g, int64_t max_cells, int64_t k, void* base, SessionState& s,
-                          int64_t layer_lo, int64_t layer_hi);
+                          int64_t layer_lo, int64_t layer_hi, const LoopAdapter* loop = nullptr);
 /// Zeroes a carved prompt session, as `session_zero` a whole one, on `stream`.
 void prompt_session_clear(SessionState& s, const ModelGeometry& g, void* stream);
 /// Copies the state of layers [layer_lo, layer_hi) from `src` into `dst` through `copy`: the GDN rows, the QSA layers'

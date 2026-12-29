@@ -2,6 +2,7 @@
 #include "basalt/model/rope_flags.hpp"
 #include "basalt/models/qwen4exp/shared_names.hpp"
 #include "models/qwen4exp/meta.hpp"
+#include "basalt/models/qwen4exp/loop_hooks.hpp"
 #include "context.hpp"
 
 namespace basalt::models::qwen4exp::generate {
@@ -34,6 +35,16 @@ int model(Context& context) {
                 }
                 select_shape(g);
                 g.native_dense = o.native_dense;
+                // the looped adapter's checkpoint, read before the layer split: the split prices its extra
+                // passes and keeps its core whole on one card
+                basalt::model::loop::Checkpoint loop_ck;
+                if (o.loop.given()) {
+                    if (!basalt::core::loop_checkpoint_read(o.loop.adapter, o.loop.passes, g, loop_ck, err)) {
+                        basalt::log::error("basalt generate", "%s", err.c_str());
+                        return 2;
+                    }
+                    context.loop_ck = &loop_ck;
+                }
                 g.hc_bf16 = o.hc_bf16;
                 K = g.n_expert_used;
                 keys = basalt::model::rope_keys(model_gguf, "qwen4exp");

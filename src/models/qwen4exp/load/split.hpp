@@ -11,6 +11,7 @@
 #include "dense_i8.hpp"
 
 #include <cstdint>
+#include "basalt/model/loop/config.hpp"
 #include <functional>
 #include <set>
 #include <string>
@@ -43,6 +44,7 @@ public:
         const std::set<std::string>* skip = nullptr;    ///< tensors no card loads
         const basalt::core::ModelGeometry* g = nullptr;
         const DenseI8* dense_i8 = nullptr;              ///< the int8 projections by layer
+        const basalt::model::loop::Config* loop = nullptr;   ///< --loop-adapter's cfg (null: none), prices the cut
         int64_t k = 0, max_context = 0, kv_floor = 0;
         std::function<uint64_t(size_t card)> room;      ///< per card: its free memory past its reserves
         std::vector<int64_t>* split_at = nullptr;       ///< out: each later stage's first layer

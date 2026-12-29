@@ -60,10 +60,17 @@ int layer_plan(Context& context) {
         in.k = K;
         in.max_context = o.max_context;
         in.kv_floor = elastic_kv_floor(context);
+        // a later card may run the looped adapter's core: its verifier's loop scratch is made after its cache
+        const int64_t loop_late_mib = context.loop_ck != nullptr && context.loop_ck->cfg.on() && o.serve
+            ? (loop_late_bytes(o, g, context.loop_ck->cfg, context.loop_ck->max_rank(), false) + (1 << 20) - 1) >> 20
+            : 0;
         in.room = [&, ns](size_t i) -> uint64_t {
-            return (uint64_t) stage_room(i == 0 ? -1 : o.gpus.cards[i].device, i > 0, i == 0 ? engine_local::kSplitDrafterMib : i + 1 == ns ? engine_local::kSplitHeadMib : 0);
+            return (uint64_t) stage_room(i == 0 ? -1 : o.gpus.cards[i].device, i > 0,
+                (i == 0 ? engine_local::kSplitDrafterMib : i + 1 == ns ? engine_local::kSplitHeadMib : 0);
+                + (i > 0 ? loop_late_mib : 0));
         };
         in.split_at = &split_at;
+        in.loop = context.loop_ck != nullptr ? &context.loop_ck->cfg : nullptr;
         in.split_devs = &split_devs;
         split.set_open(in);
         if (!split.split_open(o.gpus, err)) return fatal_start_error(err);
