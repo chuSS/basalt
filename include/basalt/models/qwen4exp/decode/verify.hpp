@@ -31,6 +31,8 @@
 #include "basalt/models/qwen4exp/decode/phase_sampler.hpp"
 #include "basalt/models/qwen4exp/decode/slot_draws.hpp"
 #include "basalt/models/qwen4exp/decode/session.hpp"
+#include "basalt/models/qwen4exp/loop_hooks.hpp"
+#include "basalt/model/loop/kernels.hpp"
 #include "basalt/models/qwen4exp/decode/verify_types.hpp"
 #include "basalt/kernels/sampler.hpp"
 #include "basalt/models/qwen4exp/kernels/ple_dev.hpp"
@@ -114,7 +116,7 @@ public:
                                 int64_t max_cells, int max_t);
     /// The bytes of the device arena `init_slots` allocates for `slots` sessions (0: none) under windows of up to `max_t`
     /// rows with `k` routed experts a token, and with `fold` the GDN fold's (fold_rule).
-    static uint64_t slots_arena_bytes(const ModelGeometry& g, int64_t k, int slots, int max_t, bool fold);
+    static uint64_t slots_arena_bytes(const ModelGeometry& g, int64_t k, int slots, int max_t, bool fold, int64_t qsa_extra = 0);
     /// The GDN fold runs on every batch window of a server with two or more slots on one card, a K/V with batch kernels,
     /// the MTP drafter alone (`mtp_only`), no image input and a width whose batch GDN runs in place.
     static bool fold_rule(const ModelGeometry& g, bool serve, int batch, bool one_card, bool slot_windows, bool mtp_only,
@@ -776,6 +778,16 @@ private:
     float *qfull_ = nullptr, *qcur_ = nullptr, *kcur_ = nullptr, *vcur_ = nullptr, *idx_raw_L_ = nullptr;
     float *qidx_ = nullptr, *scores_ = nullptr, *attn_ = nullptr, *attn32_ = nullptr, *attn_scratch_ = nullptr;
     float* tail_snap_ = nullptr;                              // per QSA layer
+    // the looped adapter (loop_hooks.hpp; null when off): the stage's visits and their layers, the kept residuals, the
+    // entry/mixer scratch, the a/b rows of a LoRA visit and one LoRA scratch per target (the shared expert's on its own
+    // stream)
+    const LoopAdapter* lp_ = nullptr;
+    bool loop_ = false;
+    std::vector<LoopStep> steps_;
+    std::vector<int64_t> step_layer_;
+    float *R_anchor_ = nullptr, *R_mprev_ = nullptr, *ab_ = nullptr, *lora_tmp_ = nullptr;
+    basalt::kernels::LoopScratch loop_sc_;
+    int lora_rank_ = 0;   // lora_tmp_'s floats per row and target
     int32_t* sel_ = nullptr;
     float *logits_ = nullptr, *w_ = nullptr, *shared_ = nullptr, *parts_ = nullptr, *hit_out_ = nullptr;
     int32_t *ids_ = nullptr, *hit_slot_ = nullptr, *hit_dst_ = nullptr, *hit_count_ = nullptr;

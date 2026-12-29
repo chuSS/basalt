@@ -25,6 +25,7 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include "basalt/models/qwen4exp/loop_hooks.hpp"
 
 namespace basalt::core {
 
@@ -91,6 +92,7 @@ struct SessionState {
     /// `ready()` is false is skipped, which is the behaviour without the PLE.
     PleRun ple;
     int adapter = -1;               ///< the adapter its solo windows run with (an index into the bank), -1: the base model
+    const LoopAdapter* loop = nullptr;       ///< the looped adapter (loop_hooks.hpp), null: the stock model
 };
 
 /// Bytes for a whole session at `max_cells` of context.  Every layer's state is sized at once, because the token path

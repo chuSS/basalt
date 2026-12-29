@@ -25,10 +25,10 @@ struct Verifier::WindowRecorder {
     bool run();
     bool inputs();
     bool ple_fork();
-    bool pre(int64_t l);
+    bool pre(size_t k);
     bool gdn(int64_t l, const LayerView& v, bool read_q8, bool gs_split);
     bool qsa(int64_t l, const LayerView& v, bool read_q8);
-    bool post(int64_t l);
+    bool post(size_t k);
     bool dense_ffn(int64_t l, const LayerView& v);   // a dense model's feed-forward in place of the router, the experts and the combine
     bool layer_tail(int64_t l);                       // after the layer's output: the last layer's write, a control vector
     bool head();
@@ -96,6 +96,8 @@ struct Verifier::WindowRecorder {
     const int32_t* pos_k = nullptr;
     const int32_t* pos_i = nullptr;
     std::vector<int64_t> gdn_idx, qsa_idx;
+    const std::vector<LoopStep>& steps = v_.steps_;   // the window's layer visits (loop_hooks.hpp): each layer once without the looped adapter
+    const LoopStep* cur = nullptr;   // the step pre/post record
     int64_t gdn_first = -1;
     bool lazy = false;
     kernels::GdnCommitLayers lazy_args{};
