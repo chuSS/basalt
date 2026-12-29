@@ -204,6 +204,42 @@ Flow Request::parse() {
         if (!ok) { std::printf("ERR logit_bias: %s\n", bias_error.c_str()); return Flow::next; }
     }
 
+    // --exp loop_eos_bias=V (+ optional --exp loop_eos_bias_id=N), v3b single-id surgery.
+    // Measured 29.12: turn_token=248045 is NOT one of eos_ids (v3 attested '2 of 2 ...
+    // turn_token=248045 kept'), so '!= turn_token' removed nothing and -100 over BOTH ids
+    // gave run-on: out 512 length correct=yes 10/10, no stop. The stop step is won by im_end
+    // INSIDE eos_ids; the false first-step winner is the endoftext id a client had to ban
+    // alone (pack's last eos entry, 248046). bias_id >= 0 pushes ONLY that id; -1 (default)
+    // keeps the v2 both-ids behaviour, so old batches replay bit-for-bit.
+    const double loop_eos_bias = basalt::core::exp_flag("loop_eos_bias", 0.0);
+    const long long bias_id = (long long) basalt::core::exp_flag("loop_eos_bias_id", -1.0);
+    if (loop_eos_bias != 0.0) {
+        if (req_bias.empty()) req_bias.assign((size_t) runtime_.n_vocab, 0.0f);
+        int pushed = 0;
+        for (int64_t e : runtime_.o.eos_ids)
+            if (e >= 0 && e < (int64_t) runtime_.n_vocab && (bias_id < 0 || e == bias_id)) {
+                req_bias[(size_t) e] += (float) loop_eos_bias; ++pushed;
+            }
+        // session_request.cpp:240 hands the sampler req_bias.data() only when the request
+        // asked for a bias, so an engine-only push must claim the flag itself.
+        req_bias_present = true;
+        static bool attested = false;
+        if (!attested) {
+            attested = true;
+            const bool any = !runtime_.o.eos_ids.empty();
+            std::printf("EXP loop_eos_bias=%.6g added to %d of %d end ids, target=%lld front=%lld\n",
+                        loop_eos_bias, pushed, (int) runtime_.o.eos_ids.size(), bias_id,
+                        any ? (long long) runtime_.o.eos_ids.front() : -1LL);
+            std::printf("EXP loop_eos_bias: back=%lld turn_token=%lld outside=%s\n",
+                        any ? (long long) runtime_.o.eos_ids.back() : -1LL,
+                        (long long) runtime_.o.turn_token,
+                        any ? (std::find(runtime_.o.eos_ids.begin(), runtime_.o.eos_ids.end(),
+                            runtime_.o.turn_token) == runtime_.o.eos_ids.end() ? "yes" : "no") : "n/a");
+            // front/back identify the surgery target; 'outside' attests whether turn_token
+            // is even inside eos_ids (measured 29.12: no, 248045 outside).
+        }
+    }
+
     if (geni && endp != nullptr) {
         while (*endp == ' ') ++endp;
         // the path may contain spaces; the ids after it are one comma-separated token, so the last space separates them
