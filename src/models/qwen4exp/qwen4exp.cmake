@@ -84,6 +84,7 @@ target_link_libraries(model_qwen4exp_kernels PUBLIC kernels kernels_cpu model_qw
 # The composed layer: layer and session, the verify windows, the MTP drafter, the conversation state.
 add_library(model_qwen4exp_engine STATIC src/models/qwen4exp/decode/layer.cpp src/models/qwen4exp/decode/layer_ops.cpp src/models/qwen4exp/decode/layer_run.cpp src/models/qwen4exp/decode/expert_dispatch.cpp
   src/models/qwen4exp/decode/session.cpp
+  src/models/qwen4exp/loop/hooks.cpp
   src/models/qwen4exp/decode/session_graphs.cpp
   src/models/qwen4exp/decode/session_loop.cpp
   src/models/qwen4exp/decode/kv_arena.cpp
@@ -154,7 +155,7 @@ if(BUILD_TESTING)
   endif()
 endif()
 target_include_directories(model_qwen4exp_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(model_qwen4exp_engine PUBLIC adapter_bank core model tiers model_qwen4exp_kernels kernels_cpu window_gemm ${_gpu_runtime_target})
+target_link_libraries(model_qwen4exp_engine PUBLIC adapter_bank core model tiers model_loop model_loop_kernels model_qwen4exp_kernels kernels_cpu window_gemm ${_gpu_runtime_target})
 
 # The prompt path: batched prompt processing (tensor-core GEMMs through cuBLAS).
 add_library(model_qwen4exp_prefill STATIC src/models/qwen4exp/prefill/gemm.cu src/models/qwen4exp/prefill/kernels.cu

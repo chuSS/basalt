@@ -501,6 +501,12 @@ target_link_libraries(dec_commit_parity PRIVATE model_qwen4exp_kernels ${_gpu_ru
 basalt_gpu_test(NAME dec_commit_parity COMMAND dec_commit_parity)
 basalt_gpu_test(NAME dec_commit_finisher COMMAND dec_commit_parity --finisher)
 basalt_gpu_test(NAME dec_commit_lazy COMMAND dec_commit_parity --lazy)
+# the looped adapter's shared row kernels (GPU)
+add_executable(loop_kernels_parity tests/model/loop/kernels_parity.cpp)
+target_include_directories(loop_kernels_parity PRIVATE ${_gpu_include_directories})
+target_link_libraries(loop_kernels_parity PRIVATE model_loop_kernels ${_gpu_runtime_target})
+basalt_gpu_test(NAME loop_kernels_parity COMMAND loop_kernels_parity)
+set_tests_properties(loop_kernels_parity PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 # the IQ kernels that decode a weight part once for every column/entry, bitwise vs the per-column ones
 # (GPU, synthetic, no model; --bench adds timings)
