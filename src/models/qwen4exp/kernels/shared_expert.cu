@@ -102,8 +102,8 @@ constexpr bool fused_swiglu_q81_enabled() { return true; }
 // apart): the same bits as the four-row blocks, and the shared branch ends sooner after the router
 constexpr bool shared_tiles(int n_tok) { return n_tok >= 2 && n_tok <= 3; }
 // rows a shared_expert_multi call runs at once (the products' column cap); a chunk's down input takes its own rows of
-// x's q8_1 (n_ff <= n_embd)
-constexpr int kSharedMultiRows = 320;
+// x's q8_1 (n_ff <= n_embd). The number now lives in shared_expert.hpp as basalt::kernels::kSharedMultiRows,
+// because prefill/layout.cpp has to reserve the q8_1 plane for exactly this width.
 // silu(gate) * up into the down projection: one launch where the down rows are int8 (each block quantizes the input
 // itself, the same bits), else the q8_1 kernel and the projection
 void swiglu_down(const NativeSharedWeights& nw, const float* gate, const float* up, float* out, int64_t n_ff,

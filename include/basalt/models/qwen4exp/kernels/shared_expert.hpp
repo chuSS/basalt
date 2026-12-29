@@ -63,6 +63,13 @@ void shared_expert(const uint8_t* x_q8_0, const uint8_t* x_q8k, const SForm& gat
                    int64_t n_embd, int64_t n_ff, int tpr, void* stream, const float* x_f32 = nullptr,
                    const NativeSharedWeights* native = nullptr);
 
+/// The widest window one `shared_expert_multi` / `shared_expert_multi_rows` call runs at once; a wider
+/// window splits itself into calls of this many rows. Exported here because `prefill/layout.cpp` has to
+/// reserve the q8_1 plane for exactly this width: `native_q8_1_bytes` throws above 320 columns, and the
+/// split calls reuse the plane from its start. The kernels used to keep this number to themselves, which
+/// is how `layout.cpp` came to reserve `min(T, kLoopRows = 256)` rows and overrun at a 321-row chunk.
+constexpr int kSharedMultiRows = 320;
+
 /// The shared expert for `n_tok` <= 8 tokens (a verify window) with all three projections native:
 /// multi-column MMVQ, so the weights are read once; every token is bitwise `shared_expert` on that token.
 /// `x` (n_tok, n_embd) f32, `gate`/`up`

@@ -69,7 +69,10 @@ bool Prefill::Run::Chunk::defer_output(const core::WeightRef* wo) {
     return true;
 }
 
-bool Prefill::Run::Chunk::layer(int64_t l) {
+bool Prefill::Run::Chunk::layer(size_t step) {
+    step_i = step;
+    cur = &steps[step];
+    const int64_t l = cur->layer;   // the physical layer this visit runs
     core::progress_beat();   // the serve watchdog: a prompt chunk of 8192 tokens is still moving
     if (owner.on_layer && LB == 0 && owner.next_ == nullptr) owner.on_layer(l, g.n_layers, T, p0);
     core::progress_at("reading the prompt (batched): layer", l, p0);   // a stall names layer and chunk
@@ -89,6 +92,8 @@ bool Prefill::Run::Chunk::layer(int64_t l) {
     if (l == 1 && LB == 0 && ple_on && !copy_ahead(1)) return false;
     // ---- the PLE block at layer 1, token by token (its conv reads the previous tokens' rows)
     if (!ple_layer(l)) return false;
+    if (cur->save_anchor && !loop_keep(m.R_anchor)) return false;
+    if (!loop_in()) return false;
     const bool block_input = owner.df_taps_ != nullptr && !owner.df_hc_mean_;   // what the block drafter's taps read
     for (int half = 0; half < 2; ++half) {
         // ---- the hyper-connection read of this half
@@ -389,6 +394,7 @@ bool Prefill::Run::Chunk::layer(int64_t l) {
         }
         m.comb = HcCombine{};
         if (half == 1) adapt_streams(l);
+        if (half == 1 && cur->save_mprev && !loop_keep(m.R_mprev)) return false;
     }
     // the block drafter's hc_mean taps: the chunk's last rows, every write of layer l in their streams
     for (size_t k = 0; k < owner.df_layers_.size() && owner.df_taps_ != nullptr && owner.df_hc_mean_; ++k)

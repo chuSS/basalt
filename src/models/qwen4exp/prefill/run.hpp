@@ -14,6 +14,7 @@
 #include "basalt/models/qwen4exp/kernels/qsa.hpp"
 #include "basalt/models/qwen4exp/decode/layer.hpp"
 #include "basalt/core/peer_experts.hpp"
+#include "basalt/models/qwen4exp/loop_hooks.hpp"
 #include "basalt/models/qwen4exp/adapters.hpp"
 #include <algorithm>
 #include <atomic>
@@ -88,7 +89,11 @@ struct Prefill::Run::Chunk {
     bool ple_rows();
     bool start_stream();
     bool publish_route(int64_t layer);
-    bool layer(int64_t l);
+    bool layer(size_t step);   // one visit: the chunk's steps are the looped adapter's schedule (loop_hooks.hpp)
+    bool loop_in();            // the kept residuals, the workspace entry and the cross-pass mixer before this visit
+    bool loop_keep(float* dst);   // R's FP32 rows into `dst` (the anchor or M)
+    bool lora(int target, const float* x, int64_t ldx, float* y, int64_t ldy);   // false (err set) when it fails
+    bool no_lora(int target);   // false (err set) when this step has a LoRA on the target
     const core::WeightRef* sliced_out = nullptr;
     bool defer_output(const core::WeightRef* wo);
     /// where a half's output product writes: under TP this rank's FP32 partial (tp_bo32), else the BF16 rows of bo
@@ -161,6 +166,10 @@ struct Prefill::Run::Chunk {
     const bool expert_steps = owner.adapted_experts();
     int64_t c0;
     const int64_t T, p0;
+    std::vector<core::LoopStep> steps;   // the chunk's layer visits (loop_hooks.hpp): each layer once without
+                                         // the looped adapter, LB..LE plus the core per pass with it
+    size_t step_i = 0;
+    const core::LoopStep* cur = nullptr;
     const int64_t c_lb, c_le;
     bool grouped = false;
     bool grouped_first = false;
@@ -217,7 +226,7 @@ struct Prefill::Run::Chunk {
     } issuer_join{&a_stop, &issuer};
     const bool threaded_issue = stream_all && m.tp_sync == nullptr;
     bool peer_async = false;
-    const int ahead_n = !stream_all && m.tp_sync == nullptr && m.host_res != nullptr && m.cache != nullptr && m.src != nullptr &&
+    const int ahead_n = !core::loop_runs(ss.loop, LB, LE) && !stream_all
                                 m.guess_cap >= T * K
                             ? (m.ring - STAGE) / 2 : 0;
     int64_t guess_for = -1;   // the layer whose routing this layer's half guessed
