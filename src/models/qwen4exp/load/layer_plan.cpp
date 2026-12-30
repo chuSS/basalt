@@ -66,7 +66,7 @@ int layer_plan(Context& context) {
             : 0;
         in.room = [&, ns](size_t i) -> uint64_t {
             return (uint64_t) stage_room(i == 0 ? -1 : o.gpus.cards[i].device, i > 0,
-                (i == 0 ? engine_local::kSplitDrafterMib : i + 1 == ns ? engine_local::kSplitHeadMib : 0);
+                (i == 0 ? engine_local::kSplitDrafterMib : i + 1 == ns ? engine_local::kSplitHeadMib : 0)
                 + (i > 0 ? loop_late_mib : 0));
         };
         in.split_at = &split_at;

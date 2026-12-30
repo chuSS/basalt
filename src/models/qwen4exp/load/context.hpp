@@ -77,7 +77,7 @@ struct Context {
     basalt::vision::CudaEncoder* vis_enc = nullptr;
     // --loop-adapter (null: none): the uploaded tables, owned by `loop_adapter` (their lifetime is the engine's,
     // so `loop` stays valid through sessions and serve); `loop_ck` is the host checkpoint `model` read before
-    the split, which `weights` uploads and empties
+    // the split, which `weights` uploads and empties
     const basalt::model::loop::Adapter* loop = nullptr;
     std::optional<basalt::model::loop::Adapter> loop_adapter;
     basalt::model::loop::Checkpoint* loop_ck = nullptr;

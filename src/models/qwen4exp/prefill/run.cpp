@@ -156,7 +156,7 @@ bool Prefill::Run::Chunk::execute() {
     steps = core::loop_steps(g, ss.loop, LB, LE);   // the visit schedule: LB..LE once, then the core per pass
     m.ahead_layer[0] = m.ahead_layer[1] = m.guess_layer = -1;
     // The steps are the looped adapter's visit schedule when one is loaded; without an adapter they
-    are just LB..LE, so this loop replaces main's. LoopStep.layer is the physical layer.
+    // are just LB..LE, so this loop replaces main's. LoopStep.layer is the physical layer.
     for (size_t k = 0; k < steps.size(); ++k) {
         const int64_t l = steps[k].layer;
         // As at the chunk boundaries, and without it a one-chunk read's layers have no bounded interval - the

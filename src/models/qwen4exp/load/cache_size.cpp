@@ -29,7 +29,7 @@ void chain_b_off(Context& context, int dev) {
     basalt::log::info("basalt generate", "pipe batch: off: experts would leave VRAM (CUDA%d)", dev);
 }
 
-int64_t loop_late_bytes(const Options& o, const ModelGeometry& g, const basalt::model::loop::Config& c,
+int64_t loop_late_bytes(const Options& o, const basalt::core::ModelGeometry& g, const basalt::model::loop::Config& c,
                         int rank, bool one_card) {
     const int64_t T = window_rows(o);   // the verifier's rows, a batch window's with slots
     const int64_t nG = basalt::core::loop_extra_gdn(g, c, 0, g.n_layers);
@@ -245,7 +245,7 @@ int cache_size(Context& context) {
         // temporaries after the cache is sized, so they come out of the reserve like everything else.
         int64_t loop_b = 0;
         if (basalt::core::loop_runs(context.loop, 0, g.n_layers)) {
-            if (prefill_mib > 0)
+            if (prefill_b > 0)
                 loop_b += 2 * o.prefill_chunk * g.hc_dim() * (int64_t) sizeof(float);
             if (o.serve)
                 loop_b += loop_late_bytes(o, g, context.loop->config(), context.loop->max_rank(), !multi_gpu);

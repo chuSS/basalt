@@ -227,7 +227,7 @@ struct Prefill::Run::Chunk {
     const bool threaded_issue = stream_all && m.tp_sync == nullptr;
     bool peer_async = false;
     const int ahead_n = !core::loop_runs(ss.loop, LB, LE) && !stream_all
-                                m.guess_cap >= T * K
+                                && m.guess_cap >= T * K
                             ? (m.ring - STAGE) / 2 : 0;
     int64_t guess_for = -1;   // the layer whose routing this layer's half guessed
     bool normed = false;   // the previous half's write already normed R for this half (grs, xn16)

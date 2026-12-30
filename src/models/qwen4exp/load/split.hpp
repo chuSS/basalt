@@ -11,7 +11,7 @@
 #include "dense_i8.hpp"
 
 #include <cstdint>
-#include "basalt/model/loop/config.hpp"
+#include "basalt/model/loop/schedule.hpp"   // model::loop::Config: defined in schedule.hpp (P1); the base has no loop/config.hpp
 #include <functional>
 #include <set>
 #include <string>

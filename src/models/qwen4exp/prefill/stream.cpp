@@ -134,7 +134,6 @@ bool Prefill::Run::Chunk::start_stream() {
             }
         }
         seq_start[steps.size()] = seq.size();   // the tail: everything past the last visit
-        }
         m.stager->start(std::move(js));
     }
     chunk_stager_done.st = stream_all ? m.stager.get() : nullptr;
