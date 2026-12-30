@@ -310,7 +310,7 @@ bool Verifier::run_slot_segs_one(const int* rows, const int* lens, int S, const 
     }
     if (ar_on()) ar_handoff();
     for (int64_t k = 0; k < steps; ++k) {
-        const int64_t l = lb_ + k;
+        const int64_t l = step_layer_[(size_t) k];
         const uint32_t want = (uint32_t) (k + 1);
         const Clock::time_point a = Clock::now();
         auto last_flush = a;
