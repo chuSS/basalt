@@ -298,7 +298,7 @@ bool Verifier::run_slot_segs_one(const int* rows, const int* lens, int S, const 
     (void) cudaStreamQuery(cs_);
     volatile uint32_t* const seq = h_seq_;
     volatile uint32_t* const flag = h_flag_;
-    const int64_t steps = ar_on() ? 0 : le_ - lb_;   // the zero-doorbell graph rings no layer
+    const int64_t steps = ar_on() ? 0 : (int64_t) step_layer_.size();   // the zero-doorbell graph rings no layer
     if (ple_defer_n_ > 0) {   // the GPU runs the window's head while the rows are gathered; the graph waits for the hand-off
         const size_t n = ple_defer_n_;
         ple_defer_n_ = 0;
