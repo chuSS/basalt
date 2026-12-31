@@ -17,6 +17,10 @@ int model(Context& context) {
     basalt::core::LoadProgress::planning();
     basalt::core::ModelGeometry g;   // the model file's metadata sets it below
     int64_t K = 10;
+    // the looped adapter's host checkpoint: declared HERE (function scope) because `weights()` uploads its
+    // tables into the engine's Adapter long after this try-block closes - the donor f040f8e4d had it at
+    // function scope; inside the try-block the object dies at the `}` and context.loop_ck dangles
+    basalt::model::loop::Checkpoint loop_ck;
     // THE ROPE CONFIG RESOLVES HERE, BEFORE ANY WEIGHT MOVES - the CLI and the model file have both spoken,
     // and `session_init` below builds the rope table from it and captures the kernels reading its constants
     // (rope_scaling.hpp); the only hard constraint is "set before that", and dying on a bad rope key beats
@@ -36,8 +40,7 @@ int model(Context& context) {
                 select_shape(g);
                 g.native_dense = o.native_dense;
                 // the looped adapter's checkpoint, read before the layer split: the split prices its extra
-                // passes and keeps its core whole on one card
-                basalt::model::loop::Checkpoint loop_ck;
+                // passes and keeps its core whole on one card; `loop_ck` lives at function scope above
                 if (o.loop.given()) {
                     if (!basalt::core::loop_checkpoint_read(o.loop.adapter, o.loop.passes, g, loop_ck, err)) {
                         basalt::log::error("basalt generate", "%s", err.c_str());
