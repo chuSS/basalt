@@ -110,6 +110,7 @@ bool loop_adapter_upload(const model::loop::Checkpoint& ck, LoopAdapter& a, std:
         std::snprintf(mib, sizeof mib, ", %.0f MiB", (double) a.bytes() / (1 << 20));
         summary += mib;
     }
+    if (a.on() && !ck.cfg.entry_on) summary += ", entry off";   // attestation of --loop-entry off
     return true;
 }
 

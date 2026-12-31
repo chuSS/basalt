@@ -135,7 +135,7 @@ bool Verifier::WindowRecorder::pre(size_t k) {
         err = "verify loop: the anchor copy";
         return false;
     }
-    const LoopEntry* const le = v_.lp_ != nullptr && cur->entry ? v_.lp_->entry(*cur) : nullptr;
+    const LoopEntry* const le = v_.lp_ != nullptr && cur->entry && v_.lp_->config().entry_on ? v_.lp_->entry(*cur) : nullptr;
     const LoopMixer* const lm = v_.lp_ != nullptr && cur->mixer >= 0 ? v_.lp_->mixer(*cur) : nullptr;
     const bool loop_in = le != nullptr || lm != nullptr;
     if (loop_in) {

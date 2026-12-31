@@ -47,6 +47,7 @@ int model(Context& context) {
                         return 2;
                     }
                     context.loop_ck = &loop_ck;
+                    loop_ck.cfg.entry_on = o.loop.entry_on;   // CLI knob --loop-entry off: entry kernels skipped, mixers and LoRAs stay
                 }
                 g.hc_bf16 = o.hc_bf16;
                 K = g.n_expert_used;

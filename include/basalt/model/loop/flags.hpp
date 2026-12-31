@@ -20,6 +20,7 @@ namespace loop {
 struct LoopFlags {
     std::string adapter;   ///< --loop-adapter (empty: none)
     int passes = 0;        ///< --loop-passes (0: the checkpoint's num_passes)
+    bool entry_on = true;  ///< --loop-entry off: the entry kernels never run (mixers and LoRA stay)
     bool given() const { return !adapter.empty(); }
 };
 

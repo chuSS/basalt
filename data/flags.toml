@@ -271,6 +271,9 @@ loop-adapter.doc = {type = "file or directory", default = "off", text = "A loope
 loop-passes.flag = {value = "[N]", form = "optional", type = "custom", by_hand = true}
 loop-passes.help = "core passes per token: 1 = the base model, bit for bit, 2.. = the looped one, up to\nthe checkpoint's max_trained_passes.  Alone, the checkpoint's num_passes.  Needs\n--loop-adapter"
 loop-passes.doc = {type = "integer", default = "the checkpoint's `num_passes`", text = "Core passes per token: `1` is the base model bit for bit, `2` and above run the looped adapter's per-pass LoRAs, up to the checkpoint's `max_trained_passes`. Needs `loop-adapter`; the prompt runs once either way, so prefill is not repeated."}
+loop-entry.flag = {value = "on|off", type = "custom", by_hand = true}
+loop-entry.help = "the workspace entry (on default): off runs the mixers and LoRAs WITHOUT the entry\nconditioning, on both the prompt and the decode sides"
+loop-entry.doc = {type = "on or off", default = "on", text = "The workspace entry conditions the residuals before each core visit. `off` skips the entry kernels on the prompt and decode sides; the cross-pass mixers and the per-pass LoRAs still run. Needs `loop-adapter` to matter."}
 grammar.flag = {value = "on|off", type = "choice", choices = ["on", "off"], default = "off", error = "--grammar: on or off"}
 grammar.help = "--serve: enforce a request's \"grammar\" (tool-call, JSON-schema or JSON-object\ngrammar) on the sampled tokens; the vocabulary comes from the pack.  Default off"
 script-filter.flag = {value = "M", type = "choice", choices = ["auto", "ban-cjk", "ban-latin", "off"], default = "off", error = "--script-filter: auto, ban-cjk, ban-latin or off"}
