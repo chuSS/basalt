@@ -48,6 +48,11 @@ int model(Context& context) {
                     }
                     context.loop_ck = &loop_ck;
                     loop_ck.cfg.entry_on = o.loop.entry_on;   // CLI knob --loop-entry off: entry kernels skipped, mixers and LoRAs stay
+                    loop_ck.cfg.warmup = o.loop.warmup;   // CLI knob --loop-warmup N: the prompt and the first N generated positions run plain
+                    if (o.loop.warmup > 0 && o.max_running != 1) {
+                        basalt::log::error("basalt generate", "--loop-warmup needs --max-running 1 (batch windows share one captured graph)");
+                        return 2;
+                    }
                 }
                 g.hc_bf16 = o.hc_bf16;
                 K = g.n_expert_used;

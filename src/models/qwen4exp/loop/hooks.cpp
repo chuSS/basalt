@@ -111,6 +111,7 @@ bool loop_adapter_upload(const model::loop::Checkpoint& ck, LoopAdapter& a, std:
         summary += mib;
     }
     if (a.on() && !ck.cfg.entry_on) summary += ", entry off";   // attestation of --loop-entry off
+    if (a.on() && ck.cfg.warmup > 0) summary += ", warmup " + std::to_string(ck.cfg.warmup);   // attestation of --loop-warmup N
     return true;
 }
 

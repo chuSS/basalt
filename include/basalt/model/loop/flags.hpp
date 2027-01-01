@@ -21,6 +21,7 @@ struct LoopFlags {
     std::string adapter;   ///< --loop-adapter (empty: none)
     int passes = 0;        ///< --loop-passes (0: the checkpoint's num_passes)
     bool entry_on = true;  ///< --loop-entry off: the entry kernels never run (mixers and LoRA stay)
+    int warmup = 0;        ///< --loop-warmup N: the prompt path and the first N generated positions run plain (0: off)
     bool given() const { return !adapter.empty(); }
 };
 

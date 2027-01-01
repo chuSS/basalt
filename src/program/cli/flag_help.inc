@@ -180,6 +180,8 @@
 "                       --loop-adapter\n"
 "  --loop-entry on|off  the workspace entry (on default): off runs the mixers and LoRAs WITHOUT the entry\n"
 "                       conditioning, on both the prompt and the decode sides\n"
+"  --loop-warmup N      the looped adapter wakes N generated positions after the prompt (0 default):\n"
+"                       the prompt path and the first N generated positions run plain, without entry, mixers or LoRAs\n"
 "  --grammar on|off     --serve: enforce a request's \"grammar\" (tool-call, JSON-schema or JSON-object\n"
 "                       grammar) on the sampled tokens; the vocabulary comes from the pack.  Default off\n"
 "  --script-filter M    --serve: suppress cross-lingual script leakage (CJK, Hangul, Kana, Cyrillic, Thai,\n"

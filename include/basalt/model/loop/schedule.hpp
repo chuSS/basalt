@@ -24,7 +24,8 @@ namespace basalt::model::loop {
 struct Config {
     int passes = 0;                     ///< T, the effective pass count; below 2 the adapter adds nothing
     int max_trained = 0;                ///< the checkpoint's max_trained_passes
-    bool entry_on = true;               ///< --loop-entry off: entry kernels skipped, mixers and LoRA stay
+    bool entry_on = true;               ///< --loop-entry off: entry kernels skipped, mixers and LoRAs stay
+    int warmup = 0;                     ///< --loop-warmup N: the prompt and the first N generated positions run plain (0: off)
     int64_t n_layers = 0;
     int64_t core_lb = 0, core_le = 0;   ///< the looped layers [core_lb, core_le)
     int64_t coda = 0;                   ///< layers after the core with coda LoRAs

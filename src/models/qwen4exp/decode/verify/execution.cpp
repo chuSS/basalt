@@ -428,6 +428,14 @@ bool Verifier::run_begin(int T, const int32_t* tokens, int64_t pos0, std::string
     return true;
 }
 
+void Verifier::set_loop_warm(bool warm) {
+    if (warm == warm_now_) return;
+    warm_now_ = warm;
+    if (!warm)   // waking: the captured window graphs re-record with the overlay's entry, mixers and LoRA rows
+        for (int t = 0; t <= basalt::kernels::kVerifySegMaxT; ++t) { stale_[t] = stale_nr_[t] = true; }
+    if (tp_peer_ != nullptr) tp_peer_->set_loop_warm(warm);   // the rank-1 side mirrors the flag
+}
+
 // The host's side of the window: each layer's ring, served as the GPU reaches it.
 bool Verifier::run_serve(PoolMultiFn pool, void* user, std::string& err) {
     for (;;) {

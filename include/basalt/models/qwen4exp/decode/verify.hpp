@@ -257,6 +257,10 @@ public:
     /// `f` runs on the calling thread of the next `run`, once the host has served the last layer's ring (every routed
     /// entry of the window has been counted) and before the window's end is awaited.
     void set_served_hook(std::function<void()> f) { served_hook_ = std::move(f); }
+    /// --loop-warmup N (driver hook): windows marked warm run the plain base path (no entry, mixers or LoRAs);
+    /// waking re-records the captured window graphs so the overlay's rows enter. Solo windows only.
+    void set_loop_warm(bool warm);
+    int loop_warmup() const { return lp_ != nullptr ? lp_->config().warmup : 0; }
 
     // ================================ SEVERAL SEQUENCES IN ONE WINDOW ================================
     //
@@ -497,6 +501,7 @@ private:
     void fold_record_commit(int R, cudaStream_t cs);
     static uint64_t fold_bytes(const ModelGeometry& g, int slots, int max_t, int mode);
     bool batch_rec_ = false;               ///< record_window is capturing a batch window
+    bool warm_now_ = false;                ///< --loop-warmup: the window being captured or run is inside the warmup span
     bool last_batch_ = false;              ///< the last run was a batch window (set_plan_slot: one group)
     /// One window graph per (hand-off base, row count, doorbell variant) and one commit graph per row count.  Which
     /// slots the rows are is data (the staged segment tables), so a membership change re-records nothing.

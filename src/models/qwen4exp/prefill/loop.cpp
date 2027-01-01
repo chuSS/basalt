@@ -23,6 +23,7 @@ bool Prefill::Run::Chunk::loop_keep(float* dst) {
 
 bool Prefill::Run::Chunk::loop_in() {
     if (ss.loop == nullptr || (!cur->entry && cur->mixer < 0)) return true;
+    if (ss.loop->config().warmup > 0) return true;   // --loop-warmup N: the prompt path runs plain, the overlay wakes past the span
     const bool entry_on = ss.loop->config().entry_on;   // --loop-entry off: no entry conditioning, the mixer path stays
     const basalt::kernels::LoopEntry* e = entry_on ? ss.loop->entry(*cur) : nullptr;
     const basalt::kernels::LoopMixer* mx = ss.loop->mixer(*cur);

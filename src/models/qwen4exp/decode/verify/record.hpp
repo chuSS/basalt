@@ -87,7 +87,7 @@ struct Verifier::WindowRecorder {
     // the dense chain's kernels (pdl.hpp) may start during the previous kernel's tail.  Only where that previous kernel
     // is one of them or another plain kernel; never with the profile's stamps.
     const bool pdl = v_.pdl_rec_ && !v_.prof_on_;
-    const bool adapted = v_.batch_rec_ ? v_.adapted_ : ss.adapter >= 0;
+    const bool adapted = v_.batch_rec_ ? v_.adapted_ : (ss.adapter >= 0 && !v_.warm_now_);   // --loop-warmup: warm windows run plain
     // the chain's kernels let their dependents in early (pdl.hpp), which stage their weights
     const bool pdl2 = pdl && kernels::pdl2_requested();
 

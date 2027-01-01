@@ -55,7 +55,7 @@ int64_t loop_extra_qsa(const ModelGeometry& g, const model::loop::Config& c, int
 std::vector<LoopStep> loop_steps(const ModelGeometry& g, const LoopAdapter* a, int64_t lb, int64_t le);
 
 inline const kernels::LoopLora* loop_lora(const LoopAdapter* a, const LoopStep& s, int target) {
-    return a != nullptr ? a->lora(s, target) : nullptr;
+    return a != nullptr && a->config().warmup == 0 ? a->lora(s, target) : nullptr;   // --loop-warmup N: the prompt path carries no LoRAs
 }
 
 /// Reads the checkpoint at `path` with `passes` (0: its num_passes) against the model (host only): before a layer split

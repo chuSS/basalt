@@ -358,6 +358,17 @@ std::optional<int> store_flag(const model::FlagRow& row, const model::FlagValue&
         }
         break;
     }
+    case Flag::loop_warmup: {   // the warmup span: the prompt and the first N generated positions run plain
+        const std::string v = args.next("--loop-warmup");
+        char* e = nullptr;
+        const long n = std::strtol(v.c_str(), &e, 10);
+        if (e == v.c_str() || *e != '\0' || n < 0 || n > 256) {
+            basalt::log::error("basalt", "--loop-warmup: expected a position span 0 to 256, got '%s'", v.c_str());
+            return 2;
+        }
+        o.loop.warmup = (int) n;
+        break;
+    }
     default: {   // a model's own
         int code = 0;
         if (adapter == nullptr || !adapter->apply_flag(row, v, args, o, code)) {
@@ -383,7 +394,7 @@ std::optional<int> parse_options(int argc, char** argv, CommonOptions& o, const 
         // tokens would look like a working run.  A flag another model takes is unknown to this one.
         const model::FlagRow* row = model::find_flag(a, arch);
         if (row == nullptr) {
-            if (adapter != nullptr && (a == "--loop-adapter" || a == "--loop-passes" || a == "--loop-entry")) {   // a common flag this model lacks
+            if (adapter != nullptr && (a == "--loop-adapter" || a == "--loop-passes" || a == "--loop-entry" || a == "--loop-warmup")) {   // a common flag this model lacks
                 basalt::log::error("basalt", "%s: %s has no loop hooks", a.c_str(), adapter->arch());
                 return 2;
             }

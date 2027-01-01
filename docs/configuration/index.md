@@ -240,6 +240,7 @@ Unless `relaxed-drafting` is on, output is exactly plain decoding's.
 | `loop-adapter` | entry or engine | file or directory | off | A looped adapter: the core layers run again with per-pass LoRAs and a cross-pass mixer, through the verify windows. Models without loop hooks refuse it. Needs `loop-passes` to change the pass count. |
 | `loop-passes` | entry or engine (`[N]`) | integer | the checkpoint's `num_passes` | Core passes per token: `1` is the base model bit for bit, `2` and above run the looped adapter's per-pass LoRAs, up to the checkpoint's `max_trained_passes`. Needs `loop-adapter`; the prompt runs once either way, so prefill is not repeated. |
 | `loop-entry` | entry or engine | on or off | on | The workspace entry conditions the residuals before each core visit. `off` skips the entry kernels on the prompt and decode sides; the cross-pass mixers and the per-pass LoRAs still run. Needs `loop-adapter` to matter. |
+| `loop-warmup` | entry or engine | an integer 0 to 256 | 0 | Delays the looped adapter's whole overlay: the prompt path and the first N generated positions run the plain base path, so a reply starts bit for bit like the base model. The overlay (entry, cross-pass mixers and LoRAs) wakes at the first window past the span, which re-records its captured graphs. Needs `loop-adapter` and `max-running` 1 to matter. |
 
 ## Slots
 

@@ -272,6 +272,13 @@ Result Session::decode_window(const basalt::model::DecodeRequest& r) {
     std::string err;
     // a lone running slot takes the verifier's solo windows (captured graphs, no segment tables): faster than a batch window of one
     e_.solo_err_.clear();
+    // --loop-warmup N: the prompt path and the first N generated positions run the plain base path (no entry,
+    // mixers or LoRAs), so a reply starts bit for bit like the base model; waking re-records the window graphs
+    if (const int w = e_.ver.loop_warmup(); w > 0) {
+        if (r.pos == 0 || (warm_start_ >= 0 && r.pos <= warm_start_)) warm_start_ = -1;   // a fresh request or a rewind
+        if (warm_start_ < 0 && r.sampling != nullptr) warm_start_ = r.pos;   // the first window that generates
+        e_.ver.set_loop_warm(warm_start_ >= 0 && r.pos < warm_start_ + w);
+    }
     solo_win_ = e_.solo() || e_.solo_enter(b_, r.pos);
     if (!e_.solo_err_.empty()) return {Status::Error, e_.solo_err_};
     if (solo_win_ || r.pos == 0) clear_drawn();
