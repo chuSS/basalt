@@ -276,8 +276,8 @@ Result Session::decode_window(const basalt::model::DecodeRequest& r) {
     // mixers or LoRAs), so a reply starts bit for bit like the base model; waking re-records the window graphs
     if (const int w = e_.ver.loop_warmup(); w > 0) {
         if (r.pos == 0 || (warm_start_ >= 0 && r.pos <= warm_start_)) warm_start_ = -1;   // a fresh request or a rewind
-        if (warm_start_ < 0 && r.sampling != nullptr) warm_start_ = r.pos;   // the first window that generates
-        e_.ver.set_loop_warm(warm_start_ >= 0 && r.pos < warm_start_ + w);
+        if (warm_start_ < 0 && !reading_) warm_start_ = r.pos;   // the first window past the prompt end (end_prompt re-arms)
+        e_.ver.set_loop_warm(warm_start_ < 0 || r.pos < warm_start_ + w);   // prompt windows (fold included) and the first N positions run plain
     }
     solo_win_ = e_.solo() || e_.solo_enter(b_, r.pos);
     if (!e_.solo_err_.empty()) return {Status::Error, e_.solo_err_};
@@ -788,6 +788,7 @@ void Session::end_prompt() {
     read_from_ = INT64_MAX;
     read_pictures_ = false;
     prior_rounds_ = e_.ba_rounds;
+    warm_start_ = -1;   // --loop-warmup: the next window starts the generated span
     if (!reading_) return;
     reading_ = false;
     std::string err;

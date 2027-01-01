@@ -428,12 +428,23 @@ bool Verifier::run_begin(int T, const int32_t* tokens, int64_t pos0, std::string
     return true;
 }
 
+void Verifier::warm_invalidate_graphs() {
+    // either way the warm flag flips: every captured variant must be re-recorded, warm windows run plain and
+    // waking windows run the overlay; the batch commit graphs carry no adapter rows but go with their windows anyway
+    cudaDeviceSynchronize();
+    for (auto& kv : exec_bm_) { if (kv.second != nullptr) cudaGraphExecDestroy(kv.second); kv.second = nullptr; }
+    for (auto& kv : commit_bm_) { if (kv.second != nullptr) cudaGraphExecDestroy(kv.second); kv.second = nullptr; }
+    for (auto& kv : commit_gm_) { if (kv.second != nullptr) cudaGraphExecDestroy(kv.second); kv.second = nullptr; }
+    for (int t = 0; t <= basalt::kernels::kVerifySegMaxT; ++t) { stale_[t] = true; stale_nr_[t] = true; }
+    last_t_ = last_cap_ = 0;   // no batch row count is current: the next window captures its own
+}
+
 void Verifier::set_loop_warm(bool warm) {
     if (warm == warm_now_) return;
     warm_now_ = warm;
-    if (!warm)   // waking: the captured window graphs re-record with the overlay's entry, mixers and LoRA rows
-        for (int t = 0; t <= basalt::kernels::kVerifySegMaxT; ++t) { stale_[t] = stale_nr_[t] = true; }
-    if (tp_peer_ != nullptr) tp_peer_->set_loop_warm(warm);   // the rank-1 side mirrors the flag
+    warm_invalidate_graphs();   // the flip goes both ways: entering warm must re-record too, else the first window
+                                // of the next request replays the overlay graph and forks at position 0 again
+    if (tp_peer_ != nullptr) { tp_peer_->warm_now_ = warm; tp_peer_->warm_invalidate_graphs(); }   // rank 1 mirrors
 }
 
 // The host's side of the window: each layer's ring, served as the GPU reaches it.

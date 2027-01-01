@@ -513,6 +513,7 @@ private:
     /// Destroys the graphs of the row count whose last window is the oldest (not `keep`, not the last window's): the device
     /// cannot hold another row count's. False when none is left to give up.
     bool evict_batch_graph(int keep);
+    void warm_invalidate_graphs();   ///< --loop-warmup: destroy every captured graph so the next window re-records for the new warm state
     int last_rows_[basalt::kernels::kVerifyMaxT] = {};                ///< the slot of each row of the last batch window
     const int32_t* bh_d_ = nullptr;        ///< set_batch_history
     int bh_len_ = 0;
