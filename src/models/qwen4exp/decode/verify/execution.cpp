@@ -429,14 +429,12 @@ bool Verifier::run_begin(int T, const int32_t* tokens, int64_t pos0, std::string
 }
 
 void Verifier::warm_invalidate_graphs() {
-    // either way the warm flag flips: every captured variant must be re-recorded, warm windows run plain and
-    // waking windows run the overlay; the batch commit graphs carry no adapter rows but go with their windows anyway
+    // either way the warm flag flips: the window graphs must be re-recorded (warm windows run plain, waking
+    // windows run the overlay). The commit graphs carry no adapter rows, and `last_t_` stays what it was: a
+    // deferred commit of the previous window is checked against it (commit.cpp:261), zeroing it fails that check.
     cudaDeviceSynchronize();
     for (auto& kv : exec_bm_) { if (kv.second != nullptr) cudaGraphExecDestroy(kv.second); kv.second = nullptr; }
-    for (auto& kv : commit_bm_) { if (kv.second != nullptr) cudaGraphExecDestroy(kv.second); kv.second = nullptr; }
-    for (auto& kv : commit_gm_) { if (kv.second != nullptr) cudaGraphExecDestroy(kv.second); kv.second = nullptr; }
     for (int t = 0; t <= basalt::kernels::kVerifySegMaxT; ++t) { stale_[t] = true; stale_nr_[t] = true; }
-    last_t_ = last_cap_ = 0;   // no batch row count is current: the next window captures its own
 }
 
 void Verifier::set_loop_warm(bool warm) {
