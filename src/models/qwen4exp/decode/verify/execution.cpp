@@ -440,7 +440,7 @@ void Verifier::warm_invalidate_graphs() {
 void Verifier::set_loop_warm(bool warm) {
     if (warm == warm_now_) return;
     warm_now_ = warm;
-    basalt::log::info("basalt verify", "loop warmup flag %s (warmup %d)", warm ? "on" : "off", warmup);
+    basalt::log::info("basalt verify", "loop warmup flag %s (warmup %d)", warm ? "on" : "off", loop_warmup());
     warm_invalidate_graphs();   // the flip goes both ways: entering warm must re-record too, else the first window
                                 // of the next request replays the overlay graph and forks at position 0 again
     if (tp_peer_ != nullptr) { tp_peer_->warm_now_ = warm; tp_peer_->warm_invalidate_graphs(); }   // rank 1 mirrors
