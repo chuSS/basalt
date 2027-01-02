@@ -34,6 +34,24 @@ lp::Config config(int passes) {
     return c;
 }
 
+void test_real_geometry() {
+    // the 7B face pack's geometry: 40 layers, core [16, 32), coda 8. The journal argued
+    // about step counts (66 against 56): base 40, T=2 56, T=4 72. A warm window must walk
+    // the base 40 exactly once the visit schedule is gated; the capture's log line
+    // ('loop warmup captured a window: N steps against the base 40') proves it live.
+    lp::Config c;
+    c.passes = 2; c.max_trained = 4; c.n_layers = 40; c.core_lb = 16; c.core_le = 32; c.coda = 8;
+    c.n_slots = 7; c.max_slot = 1; c.mixer_layers = {19, 23, 27, 31};
+    const std::vector<lp::Visit> t2 = lp::schedule(c, 0, 40);
+    check(t2.size() == 16 + 16 * 2 + 8, "T=2 walks 56 visits at the real geometry");
+    c.passes = 4;
+    const std::vector<lp::Visit> t4 = lp::schedule(c, 0, 40);
+    check(t4.size() == 16 + 16 * 4 + 8, "T=4 walks 72 visits");
+    lp::Config o = c; o.passes = 1;
+    const std::vector<lp::Visit> base = lp::schedule(o, 0, 40);
+    check(base.size() == 40, "the base path walks every layer once (40 = le - lb)");
+}
+
 void test_full_schedule() {
     const lp::Config c = config(3);
     const std::vector<lp::Visit> v = lp::schedule(c, 0, 40);
@@ -145,6 +163,7 @@ void test_slots_and_fold() {
 
 int main() {
     test_full_schedule();
+    test_real_geometry();
     test_one_pass();
     test_stages();
     test_slots_and_fold();

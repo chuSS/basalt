@@ -80,6 +80,9 @@ bool Verifier::capture(int T, std::string& err) {
     pdl_rec_ = pdl_try;
     basalt::kernels::pdl_count() = 0;
     const bool ok = record_window(T, cs_, rerr);
+    if (ok && warm_now_ && loop_warmup() > 0)
+        basalt::log::info("basalt verify", "loop warmup captured a window: %d steps against the base %lld",
+                          (int) step_layer_.size(), (long long) (le_ - lb_));
     pdl_rec_ = false;
     const long pdl_n = basalt::kernels::pdl_count();
     cudaGraph_t graph = nullptr;
