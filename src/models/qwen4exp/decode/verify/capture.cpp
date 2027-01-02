@@ -59,6 +59,8 @@ bool Verifier::capture(int T, std::string& err) {
     pick_ple_dev();
     cudaGraphExec_t& exec_t = ar_off_ ? exec_nr_[T] : exec_[T];
     bool& stale_t = ar_off_ ? stale_nr_[T] : stale_[T];
+    if (loop_warmup() > 0)
+        basalt::log::info("basalt verify", "loop warmup capture enter: T %d exec %p stale %d warm %d steps %d", T, (void*) exec_t, (int) stale_t, (int) warm_now_, (int) step_layer_.size());
     if (exec_t != nullptr && !stale_t) return true;
     const bool pdl_try = basalt::kernels::pdl_requested() && !pdl_off_;
     // a window that does not capture or instantiate with programmatic dependent launch is captured again without it

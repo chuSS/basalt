@@ -435,6 +435,12 @@ void Verifier::warm_invalidate_graphs() {
     cudaDeviceSynchronize();
     for (auto& kv : exec_bm_) { if (kv.second != nullptr) cudaGraphExecDestroy(kv.second); kv.second = nullptr; }
     for (int t = 0; t <= basalt::kernels::kVerifySegMaxT; ++t) { stale_[t] = true; stale_nr_[t] = true; }
+    // bind_session restores a parked session's saved graph set and takes its stale flags from the set, not from
+    // the live arrays: a flip that only marked the live arrays would be undone by the next bind, and the window
+    // would replay the graph captured under the other walk (base host against a full graph, ring 49). Mark the
+    // parked sets too, so the restored set re-records under the new walk.
+    for (auto& kv : solo_sets_)
+        for (int t = 0; t <= basalt::kernels::kVerifySegMaxT; ++t) { kv.second.stale[t] = true; kv.second.stale_nr[t] = true; }
 }
 
 void Verifier::set_loop_warm(bool warm) {
@@ -446,6 +452,7 @@ void Verifier::set_loop_warm(bool warm) {
     // without a branch of its own; the banks stay allocated but untouched
     steps_ = warm ? steps_base_ : steps_full_;
     step_layer_ = warm ? step_layer_base_ : step_layer_full_;
+    basalt::log::info("basalt verify", "loop warmup flip warm %d steps %d full %d base %d", (int) warm, (int) steps_.size(), (int) steps_full_.size(), (int) steps_base_.size());
     warm_invalidate_graphs();   // the flip goes both ways: entering warm must re-record too, else the first window
                                 // of the next request replays the overlay graph and forks at position 0 again
     if (tp_peer_ != nullptr) tp_peer_->set_loop_warm(warm);   // rank 1 mirrors the same swap, log and re-capture
