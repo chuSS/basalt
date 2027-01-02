@@ -152,8 +152,11 @@ bool Prefill::Run::Chunk::execute() {
     core::progress_at("reading the prompt (batched): preparing the chunk from token", p0);
     if (!grouped || grouped_last) ++owner.stats_.chunks;
     if (!inputs()) return false;
-    if (!start_stream()) return false;
+    // start_stream builds the streamed seq from `steps` (seq_start is by step), so the visit
+    // schedule must exist first: on a fresh Chunk `steps` is empty and a stream_all chunk
+    // would keep an empty seq and crash reading seq[0].e on its first layer.
     steps = core::loop_steps(g, ss.loop, LB, LE, ss.loop != nullptr && ss.loop->config().warmup > 0);   // --loop-warmup N: prompt chunks walk the base schedule once
+    if (!start_stream()) return false;
     m.ahead_layer[0] = m.ahead_layer[1] = m.guess_layer = -1;
     // The steps are the looped adapter's visit schedule when one is loaded; without an adapter they
     // are just LB..LE, so this loop replaces main's. LoopStep.layer is the physical layer.
