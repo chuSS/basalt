@@ -35,21 +35,26 @@ lp::Config config(int passes) {
 }
 
 void test_real_geometry() {
-    // the 7B face pack's geometry: 40 layers, core [16, 32), coda 8. The journal argued
-    // about step counts (66 against 56): base 40, T=2 56, T=4 72. A warm window must walk
-    // the base 40 exactly once the visit schedule is gated; the capture's log line
-    // ('loop warmup captured a window: N steps against the base 40') proves it live.
+    // the 7B face pack's real geometry: 48 layers (the stall report says 'layers 0-47'),
+    // core [16, 32), coda 8. Base walks 48, T=2 walks 48 + 16 = 64, T=4 walks 48 + 32 = 96.
+    // An earlier draft of this test guessed 40/56/72 from the fixture - the stall report
+    // corrected it. The warm span must walk the base 48 exactly; the capture log lines
+    // ('N steps against the base 48', 'batch capture R rows: N steps warm 1') prove it live.
     lp::Config c;
-    c.passes = 2; c.max_trained = 4; c.n_layers = 40; c.core_lb = 16; c.core_le = 32; c.coda = 8;
+    c.passes = 2; c.max_trained = 4; c.n_layers = 48; c.core_lb = 16; c.core_le = 32; c.coda = 8;
     c.n_slots = 7; c.max_slot = 1; c.mixer_layers = {19, 23, 27, 31};
-    const std::vector<lp::Visit> t2 = lp::schedule(c, 0, 40);
-    check(t2.size() == 16 + 16 * 2 + 8, "T=2 walks 56 visits at the real geometry");
+    const std::vector<lp::Visit> t2 = lp::schedule(c, 0, 48);
+    check(t2.size() == 16 + 16 * 2 + 16, "T=2 walks 64 visits at the real 48-layer geometry");
     c.passes = 4;
-    const std::vector<lp::Visit> t4 = lp::schedule(c, 0, 40);
-    check(t4.size() == 16 + 16 * 4 + 8, "T=4 walks 72 visits");
+    const std::vector<lp::Visit> t4 = lp::schedule(c, 0, 48);
+    check(t4.size() == 16 + 16 * 4 + 16, "T=4 walks 96 visits");
     lp::Config o = c; o.passes = 1;
-    const std::vector<lp::Visit> base = lp::schedule(o, 0, 40);
-    check(base.size() == 40, "the base path walks every layer once (40 = le - lb)");
+    const std::vector<lp::Visit> base = lp::schedule(o, 0, 48);
+    check(base.size() == 48, "the base path walks every layer once (48 = le - lb)");
+    // the fixture geometry stays covered too (config(3): 40 layers, core [12, 28), coda 8)
+    const lp::Config f = config(2);
+    const std::vector<lp::Visit> ft = lp::schedule(f, 0, 40);
+    check(ft.size() == 12 + 16 * 2 + 12, "the 40-layer fixture walks 56 at T=2");
 }
 
 void test_full_schedule() {

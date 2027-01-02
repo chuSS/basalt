@@ -623,6 +623,9 @@ bool Verifier::run_end(int32_t* out, std::string& err) {
                                 probe ? m_q_ : nullptr, probe ? T - 1 : 0, probe ? m_qp_ : nullptr, cs_);
     }
     progress_at("verify window: waiting for the GPU to finish the window (flags A/B/M raised)", (int64_t) T);
+    if (loop_warmup() > 0)
+        basalt::log::info("basalt verify", "run_end entering sync: warm %d seq %u flagA %u flagB %u", (int) warm_now_,
+                          (unsigned) *h_seq_, (unsigned) *(volatile uint32_t*) h_flagA_, (unsigned) *(volatile uint32_t*) h_flagB_);
     // a window the GPU never finishes (a spin kernel that never sees its flag) holds the host here; the stall watchdog
     // then releases every verifier's GPU waits (release_live_verifiers) before it ends the engine, so no spin kernel
     // outlives the process - which could leave the GPU in a lost state.  The wait itself stays a blocking sync: polling

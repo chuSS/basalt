@@ -55,6 +55,7 @@ bool Verifier::capture_batch(int R, std::string& err) {
     std::string rerr;
     const bool ok = record_window(R, cs_, rerr);
     batch_rec_ = false;
+    basalt::log::info("basalt verify", "batch capture %d rows: %d steps warm %d", R, (int) step_layer_.size(), (int) warm_now_);
     pdl_rec_ = false;
     cudaGraph_t graph = nullptr;
     const cudaError_t ce = cudaStreamEndCapture(cs_, &graph);
