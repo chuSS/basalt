@@ -41,7 +41,8 @@ bool Verifier::dm_begin(std::string& err, DecodeGaps* gm) {
         pa.seq_m = dm_->h_w + 0; pa.done_m = dm_->h_w + 16; pa.rows_m = dm_->h_rows;
         pa.ptr = dm_->ptab; pa.lay = dm_->lay; pa.n_expert = (int) g_->n_expert; pa.k = (int) ss_->k;
         pa.n_embd = (int) g_->n_embd; pa.n_ff = (int) basalt::kernels::cpu::expert_layout().fmt[0].n_ff;
-        pa.steps = (int) dm_->rings; pa.scratch = dm_->pscr; pa.arrive = dm_->parr; pa.diag_m = dm_->h_w + 32;
+        pa.steps = (int) step_layer_.size();   // the active walk: a warm window must not wait for pass dispatches its graph never issues
+        pa.scratch = dm_->pscr; pa.arrive = dm_->parr; pa.diag_m = dm_->h_w + 32;
         pa.rq = dm_->rq; pa.rs = dm_->rs;
         if (gs_nk0_ > 0) {
             pa.mix = gs_mix_; pa.mseq_m = dm_->h_w + 48; pa.mdone_m = dm_->h_w + 52;
@@ -66,7 +67,8 @@ bool Verifier::dm_begin(std::string& err, DecodeGaps* gm) {
         pa.seq_m = x.h_w + 0; pa.done_m = x.h_w + 16; pa.rows_m = dm_->h_rows;
         pa.ptr = x.ptab; pa.lay = x.lay; pa.n_expert = (int) g_->n_expert; pa.k = (int) ss_->k;
         pa.n_embd = (int) g_->n_embd; pa.n_ff = (int) basalt::kernels::cpu::expert_layout().fmt[0].n_ff;
-        pa.steps = (int) dm_->rings; pa.scratch = x.pscr; pa.arrive = x.parr; pa.diag_m = x.h_w + 32;
+        pa.steps = (int) step_layer_.size();   // the active walk: a warm window must not wait for pass dispatches its graph never issues
+        pa.scratch = x.pscr; pa.arrive = x.parr; pa.diag_m = x.h_w + 32;
         pa.rq = x.rq; pa.rs = x.rs;
         if (!basalt::kernels::dec_moe_zero_words(x.parr, 16, x.ps) ||
             !basalt::kernels::dec_moe_peer_launch(pa, x.pblocks, x.ps, dm_->ptile, dm_->pexl)) {

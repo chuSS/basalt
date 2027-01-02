@@ -431,8 +431,13 @@ bool Verifier::init(const WeightTable& wt, const ModelGeometry& g, SessionState&
     lp_ = ss.loop;
     loop_ = loop_runs(lp_, lb_, le_);
     steps_ = loop_steps(g, lp_, lb_, le_);
+    steps_full_ = steps_;   // the two visit tables the loop warmup swaps at its boundary: full passes, base walk
+    steps_base_ = loop_steps(g, lp_, lb_, le_, true);
     step_layer_.clear();
     for (const LoopStep& st : steps_) step_layer_.push_back(st.layer);
+    step_layer_full_ = step_layer_;
+    step_layer_base_.clear();
+    for (const LoopStep& st : steps_base_) step_layer_base_.push_back(st.layer);
     const uint64_t nG = (uint64_t) (g.n_gdn_layers() + loop_extra_gdn(g, lp_, lb_, le_));
     lora_rank_ = loop_ ? lp_->max_rank() : 0;
 

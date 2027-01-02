@@ -153,7 +153,7 @@ bool Prefill::Run::Chunk::execute() {
     if (!grouped || grouped_last) ++owner.stats_.chunks;
     if (!inputs()) return false;
     if (!start_stream()) return false;
-    steps = core::loop_steps(g, ss.loop, LB, LE);   // the visit schedule: LB..LE once, then the core per pass
+    steps = core::loop_steps(g, ss.loop, LB, LE, ss.loop != nullptr && ss.loop->config().warmup > 0);   // --loop-warmup N: prompt chunks walk the base schedule once
     m.ahead_layer[0] = m.ahead_layer[1] = m.guess_layer = -1;
     // The steps are the looped adapter's visit schedule when one is loaded; without an adapter they
     // are just LB..LE, so this loop replaces main's. LoopStep.layer is the physical layer.

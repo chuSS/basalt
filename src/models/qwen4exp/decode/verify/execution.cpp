@@ -441,9 +441,14 @@ void Verifier::set_loop_warm(bool warm) {
     if (warm == warm_now_) return;
     warm_now_ = warm;
     basalt::log::info("basalt verify", "loop warmup flag %s (warmup %d)", warm ? "on" : "off", loop_warmup());
+    // the warm span walks the base schedule: swapping the active tables here makes every
+    // step consumer follow it (serve_poll, the window recorder, the peer dispatch count)
+    // without a branch of its own; the banks stay allocated but untouched
+    steps_ = warm ? steps_base_ : steps_full_;
+    step_layer_ = warm ? step_layer_base_ : step_layer_full_;
     warm_invalidate_graphs();   // the flip goes both ways: entering warm must re-record too, else the first window
                                 // of the next request replays the overlay graph and forks at position 0 again
-    if (tp_peer_ != nullptr) { tp_peer_->warm_now_ = warm; tp_peer_->warm_invalidate_graphs(); }   // rank 1 mirrors
+    if (tp_peer_ != nullptr) tp_peer_->set_loop_warm(warm);   // rank 1 mirrors the same swap, log and re-capture
 }
 
 // The host's side of the window: each layer's ring, served as the GPU reaches it.

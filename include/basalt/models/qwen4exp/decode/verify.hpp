@@ -791,6 +791,8 @@ private:
     bool loop_ = false;
     std::vector<LoopStep> steps_;
     std::vector<int64_t> step_layer_;
+    std::vector<LoopStep> steps_full_, steps_base_;   // full passes and the base walk: set_loop_warm swaps the active tables
+    std::vector<int64_t> step_layer_full_, step_layer_base_;   // their layer columns in the same order
     float *R_anchor_ = nullptr, *R_mprev_ = nullptr, *ab_ = nullptr, *lora_tmp_ = nullptr;
     basalt::kernels::LoopScratch loop_sc_;
     int lora_rank_ = 0;   // lora_tmp_'s floats per row and target

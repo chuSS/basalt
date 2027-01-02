@@ -52,7 +52,7 @@ int64_t loop_extra_qsa(const ModelGeometry& g, const LoopAdapter* a, int64_t lb,
 int64_t loop_extra_gdn(const ModelGeometry& g, const model::loop::Config& c, int64_t lb, int64_t le);
 int64_t loop_extra_qsa(const ModelGeometry& g, const model::loop::Config& c, int64_t lb, int64_t le);
 /// The stage's visits in order, with their state slots.
-std::vector<LoopStep> loop_steps(const ModelGeometry& g, const LoopAdapter* a, int64_t lb, int64_t le);
+std::vector<LoopStep> loop_steps(const ModelGeometry& g, const LoopAdapter* a, int64_t lb, int64_t le, bool single_pass = false);
 
 inline const kernels::LoopLora* loop_lora(const LoopAdapter* a, const LoopStep& s, int target) {
     return a != nullptr && a->config().warmup == 0 ? a->lora(s, target) : nullptr;   // --loop-warmup N: the prompt path carries no LoRAs
