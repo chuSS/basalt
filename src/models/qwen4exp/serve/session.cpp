@@ -279,7 +279,10 @@ Result Session::decode_window(const basalt::model::DecodeRequest& r) {
         if (warm_start_ < 0 && !r.prompt_read && !reading_) warm_start_ = r.pos;   // the first window past the prompt end
         // prompt windows (fold reads included: their last row draws the first generated token) and the first N
         // generated positions run plain; past the span the overlay wakes and the graphs re-record
-        e_.ver.set_loop_warm(r.prompt_read || reading_ || r.pos < warm_start_ + w);
+        const bool warm = r.prompt_read || reading_ || r.pos < warm_start_ + w;
+        basalt::log::info("basalt serve", "loop warmup window: pos %lld n_tokens %lld prompt_read %d reading %d start %lld warm %d",
+                          (long long) r.pos, (long long) r.n_tokens, (int) r.prompt_read, (int) reading_, (long long) warm_start_, (int) warm);
+        e_.ver.set_loop_warm(warm);
     }
     solo_win_ = e_.solo() || e_.solo_enter(b_, r.pos);
     if (!e_.solo_err_.empty()) return {Status::Error, e_.solo_err_};
